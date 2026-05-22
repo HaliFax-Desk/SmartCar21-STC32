@@ -1,0 +1,69 @@
+C251 COMPILER V5.60.0,  Fuzzy                                                              16/04/26  14:49:04  PAGE 1   
+
+
+C251 COMPILER V5.60.0, COMPILATION OF MODULE Fuzzy
+OBJECT MODULE PLACED IN .\out_file\Fuzzy.obj
+COMPILER INVOKED BY: D:\keil\C251\BIN\C251.EXE Fuzzy.c LARGE FLOAT64 ROM(HUGE) WARNINGLEVEL(3) OPTIMIZE(2,SIZE) BROWSE I
+                    -NCDIR(..\..\libraries\zf_common;..\..\libraries\zf_components;..\..\libraries\zf_device;..\..\libraries\zf_driver;..\use
+                    -r;..\code;..\..\libraries\zf_components\stc32g_usb_lib;..\..\libraries\zf_components\seekfree_assistant) DEBUG PRINT(.\o
+                    -ut_file\Fuzzy.lst) OBJECT(.\out_file\Fuzzy.obj) 
+
+stmt  level    source
+
+    1          #include "Fuzzy.h"
+    2          #include "camer.h"
+    3          #include "motor.h"
+    4          #include "INIT.h"
+    5          #include "steer.h"
+    6          extern PID_Datatypedef SteerPIDdata;    //舵机的PID参数
+    7          #define H_Min   2
+    8          void Data_Settings(void)           //结构体赋值
+    9          {
+   10   1        //图像参数
+   11   1        
+   12   1        ImageStatus.MiddleLine = 39;//中线
+   13   1        ImageStatus.Det_all_k = 0.7;  //待定自动补线斜率
+   14   1        ImageStatus.CirquePass = 'F';
+   15   1        ImageStatus.IsCinqueOutIn = 'F';
+   16   1        ImageStatus.CirqueOut = 'F';
+   17   1        ImageStatus.CirqueOff = 'F';
+   18   1        ImageStatus.straight_acc = 0;
+   19   1      
+   20   1        ImageStatus.TowPoint =24;           //前瞻  ///
+   21   1        ImageStatus.Threshold_static = 70;   //静态阈值  40-80
+   22   1        ImageStatus.Threshold_detach = 170;  //阳光算法  亮斑分离140-220
+   23   1        ImageStatus.variance_acc = 21;       //直道检测
+   24   1        SystemData.clrcle_num=0;
+   25   1      //  ImageStatus.newblue_flag=0;
+   26   1      //  SystemData.Stop = 1;                 //启动标志位
+   27   1      
+   28   1        /**位置式pid参数**/
+   29   1      //  SteerPIDdata.P = 5;
+   30   1      //  SteerPIDdata.I = 0.0;
+   31   1      //  SteerPIDdata.D = 8;
+   32   1      
+   33   1      }
+
+
+Module Information          Static   Overlayable
+------------------------------------------------
+  code size            =    ------     ------
+  ecode size           =       105     ------
+  data size            =    ------     ------
+  idata size           =    ------     ------
+  pdata size           =    ------     ------
+  xdata size           =    ------     ------
+  xdata-const size     =    ------     ------
+  edata size           =    ------     ------
+  bit size             =    ------     ------
+  ebit size            =    ------     ------
+  bitaddressable size  =    ------     ------
+  ebitaddressable size =    ------     ------
+  far data size        =    ------     ------
+  huge data size       =    ------     ------
+  const size           =    ------     ------
+  hconst size          =    ------     ------
+End of Module Information.
+
+
+C251 COMPILATION COMPLETE.  0 WARNING(S),  0 ERROR(S)

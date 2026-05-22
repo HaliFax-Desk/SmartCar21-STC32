@@ -1,0 +1,74 @@
+C251 COMPILER V5.60.0,  INIT                                                               16/04/26  14:49:03  PAGE 1   
+
+
+C251 COMPILER V5.60.0, COMPILATION OF MODULE INIT
+OBJECT MODULE PLACED IN .\out_file\INIT.obj
+COMPILER INVOKED BY: D:\keil\C251\BIN\C251.EXE INIT.c LARGE FLOAT64 ROM(HUGE) WARNINGLEVEL(3) OPTIMIZE(2,SIZE) BROWSE IN
+                    -CDIR(..\..\libraries\zf_common;..\..\libraries\zf_components;..\..\libraries\zf_device;..\..\libraries\zf_driver;..\user
+                    -;..\code;..\..\libraries\zf_components\stc32g_usb_lib;..\..\libraries\zf_components\seekfree_assistant) DEBUG PRINT(.\ou
+                    -t_file\INIT.lst) OBJECT(.\out_file\INIT.obj) 
+
+stmt  level    source
+
+    1          #include "INIT.h"
+    2          #include "KEYJC.h"
+    3          void KEYGPIO_init()
+    4          {
+    5   1              gpio_init(KEY1_PIN, GPI, 1, GPI_PULL_UP);
+    6   1              gpio_init(KEY2_PIN, GPI, 1, GPI_PULL_UP);
+    7   1              gpio_init(KEY3_PIN, GPI, 1, GPI_PULL_UP);
+    8   1              gpio_init(KEY4_PIN, GPI, 1, GPI_PULL_UP);
+    9   1      
+   10   1          gpio_init(SWITCH1_PIN, GPI, 1, GPI_PULL_UP);
+   11   1          gpio_init(SWITCH2_PIN, GPI, 1, GPI_PULL_UP);
+   12   1      }
+   13          void BUZZER_init()
+   14          {
+   15   1              gpio_init(BUZZER_PIN, GPO, 1, GPO_PUSH_PULL);
+   16   1      }
+   17          void JG_init()
+   18          {
+   19   1              gpio_init(JG_HEAD_PIN, GPO, 1, GPO_PUSH_PULL);
+   20   1      }
+   21          void DJLED_init()
+   22          {
+   23   1               gpio_init(LED, GPO, GPIO_HIGH, GPO_PUSH_PULL);     // GPIO 初始化为输出 默认上拉输出高
+   24   1      }
+   25          void servo_init()
+   26          {
+   27   1              pwm_init(SERVO_PWM1, SERVO_FREQ, 0);
+   28   1              //例子pwm_set_duty(PWME_CH1P_PA0, SERVO_DUTY(30));
+   29   1      }
+   30          void DT_INIT()
+   31          {
+   32   1          pwm_init(PWM_1, FREQ, 0);                   // PWM 通道1 初始化频率 50Hz  占空比初始为 0
+   33   1          pwm_init(PWM_2, FREQ, 0);                   // PWM 通道2 初始化频率 50Hz  占空比初始为 0
+   34   1          pwm_init(PWM_3, FREQ, 0);                   // PWM 通道2 初始化频率 50Hz  占空比初始为 0
+   35   1          pwm_init(PWM_4, FREQ, 0);                   // PWM 通道2 初始化频率 50Hz  占空比初始为 0    
+   36   1      }
+
+
+Module Information          Static   Overlayable
+------------------------------------------------
+  code size            =    ------     ------
+  ecode size           =       276     ------
+  data size            =    ------     ------
+  idata size           =    ------     ------
+  pdata size           =    ------     ------
+  xdata size           =    ------     ------
+  xdata-const size     =    ------     ------
+  edata size           =    ------     ------
+  bit size             =    ------     ------
+  ebit size            =    ------     ------
+  bitaddressable size  =    ------     ------
+  ebitaddressable size =    ------     ------
+  far data size        =    ------     ------
+  huge data size       =    ------     ------
+  const size           =    ------     ------
+  hconst size          =    ------     ------
+End of Module Information.
+
+C251 COMPILER V5.60.0,  INIT                                                               16/04/26  14:49:03  PAGE 2   
+
+
+C251 COMPILATION COMPLETE.  0 WARNING(S),  0 ERROR(S)

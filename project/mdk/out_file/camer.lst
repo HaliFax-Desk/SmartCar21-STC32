@@ -1,0 +1,2093 @@
+C251 COMPILER V5.60.0,  camer                                                              16/04/26  14:49:03  PAGE 1   
+
+
+C251 COMPILER V5.60.0, COMPILATION OF MODULE camer
+OBJECT MODULE PLACED IN .\out_file\camer.obj
+COMPILER INVOKED BY: D:\keil\C251\BIN\C251.EXE camer.c LARGE FLOAT64 ROM(HUGE) WARNINGLEVEL(3) OPTIMIZE(2,SIZE) BROWSE I
+                    -NCDIR(..\..\libraries\zf_common;..\..\libraries\zf_components;..\..\libraries\zf_device;..\..\libraries\zf_driver;..\use
+                    -r;..\code;..\..\libraries\zf_components\stc32g_usb_lib;..\..\libraries\zf_components\seekfree_assistant) DEBUG PRINT(.\o
+                    -ut_file\camer.lst) OBJECT(.\out_file\camer.obj) 
+
+stmt  level    source
+
+    1          #include "camer.h"
+    2          #define Mh MT9V03X_H
+    3          #define Lh LCDH
+    4          #define Mw MT9V03X_W
+    5          #define Lw LCDW
+    6          //*************Í¼Ïñ***********
+    7          uint8 Image_Use[LCDH][LCDW];          //»Ò¶ÈÍ¼Ïñ(Ñ¹ËõºóµÄ)
+    8          uint8 Pixle[LCDH][LCDW];              //¶þÖµ»¯Í¼Ïñ
+    9          //***************µÀÂ·°ë¿íÊý×é************************************
+   10          uint8 Half_Road_Wide[60] =                      //Ö±µ½ÈüµÀ°ë¿í
+   11          {  4, 5, 5, 6, 6, 6, 7, 7, 8, 8,
+   12                  9, 9,10,10,10,11,12,12,13,13,
+   13                 13,14,14,15,15,16,16,17,17,17,
+   14                 18,18,19,19,20,20,20,21,21,22,
+   15                 23,23,23,24,24,25,25,25,26,26,
+   16                 27,28,28,28,29,30,31,31,31,32,
+   17          };
+   18          uint8 Half_Bend_Wide[60] =                      //ÍäµÀÈüµÀ°ë¿í
+   19          {   33,33,33,33,33,33,33,33,33,33,
+   20              33,33,32,32,30,30,29,29,28,27,
+   21              28,27,27,26,26,25,25,24,24,23,
+   22              22,21,21,22,22,22,23,24,24,24,
+   23              25,25,25,26,26,26,27,27,28,28,
+   24              28,29,29,30,30,31,31,32,32,33,
+   25          };
+   26          float Weighting[10] = {0.96, 0.92, 0.88, 0.83, 0.77,0.71, 0.65, 0.59, 0.53, 0.47};//10ÐÐÈ¨ÖØ²ÎÊý£¬ËæÒâ¸ü¸
+             -Ä£¬»ù±¾²»Ó°Ïì£¬´óÖÂ°´ÕÕÕýÌ¬·Ö²¼¼´¿É
+   27          //*************±äÁ¿**************************************************
+   28          uint8 zhidao=0;
+   29          uint8 banmaxain_flag=0;
+   30          uint8 Stop_car_Flag=0;
+   31          int ramptestflag=1;//ÆÂµÀÅÐ¶Ï±êÖ¾Î»
+   32          uint8 Ring_Help_Flag = 0;                      //½ø»·¸¨Öú±êÖ¾
+   33          uint8 ExtenLFlag = 0;  //ÊÇ·ñ×óÑÓ³¤±êÖ¾
+   34          uint8 ExtenRFlag = 0;  //ÊÇ·ñÓÒÑÓ³¤±êÖ¾//59ÐÐÖÐµã
+   35          int rampnum=0;     //ÆÂµÀ¸öÊý
+   36          int  flag_Xsite_1;
+   37          int flag_Ysite_1;
+   38          float Slope_Rings;
+   39          int Left_RingsFlag_Point1_Ysite, Left_RingsFlag_Point2_Ysite;   //×óÔ²»·ÅÐ¶ÏµÄÁ½µã×Ý×ø±ê
+   40          int Right_RingsFlag_Point1_Ysite, Right_RingsFlag_Point2_Ysite; //ÓÒÔ²»·ÅÐ¶ÏµÄÁ½µã×Ý×ø±ê
+   41          int Point_Xsite,Point_Ysite;                   //¹Õµãºá×Ý×ø±ê
+   42          int Repair_Point_Xsite,Repair_Point_Ysite;     //²¹Ïßµãºá×Ý×ø±ê
+   43          static int ytemp = 0;                              //´æ·ÅÐÐ
+   44          static int TFSite = 0, FTSite = 0;                 //´æ·ÅÐÐ
+   45          static float DetR = 0, DetL = 0;                   //´æ·ÅÐ±ÂÊ
+   46          float variance, variance_acc;  //·½²î
+   47          static int IntervalLow = 0, IntervalHigh = 0;      //¶¨Òå¸ßµÍÉ¨ÃèÇø¼ä
+   48          static int Ysite = 0, Xsite = 0;                   //Y×ø±ê=ÁÐ
+   49          static uint8* PicTemp;                             //±£´æµ¥ÐÐÍ¼Ïñ
+   50          static int BottomBorderRight = 79,                 //59ÐÐÓÒ±ß½ç
+   51          BottomBorderLeft = 0,                              //59ÐÐ×ó±ß½ç
+   52          BottomCenter = 0;  
+   53          
+   54          int ImageScanInterval=2;                         //É¨±ß·¶Î§    ÉÏÒ»ÐÐµÄ±ß½ç+-ImageScanInterval
+   55          int ImageScanInterval_Cross=2;                   //270¡ãµÄÍäµÀºóÊ®×ÖµÄÉ¨Ïß·¶Î§
+C251 COMPILER V5.60.0,  camer                                                              16/04/26  14:49:03  PAGE 2   
+
+   56          //***************½á¹¹Ìå***************
+   57          ImageStatustypedef ImageStatus; 
+   58          ImageDealDatatypedef ImageDeal[60];                //¼ÇÂ¼µ¥ÐÐµÄÐÅÏ¢
+   59          JumpPointtypedef JumpPoint[2];                     // 0×ó1ÓÒ
+   60          ImageFlagtypedef ImageFlag;
+   61          SystemDatatypdef SystemData;
+   62          //**********ÏÞÖÆº¯ÊýÕûÐÍ*****************
+   63          int Limit(int num, int numH, int numL)
+   64          {
+   65   1        if (num > numH)
+   66   1          num = numH;
+   67   1        if (num < numL)
+   68   1          num = numL;
+   69   1        return num;
+   70   1      }
+   71          //******************Ñ¹ËõÍ¼Ïñ******************************
+   72          void compressimage() 
+   73          {
+   74   1        int i, j, row, line;
+   75   1      //  const float div_h = Mh / Lh, div_w = Mw / Lw;
+   76   1      const float div_h = (float)Mh / Lh;
+   77   1      const float div_w = (float)Mw / Lw;
+   78   1        for (i = 0; i < LCDH; i++) {
+   79   2          row = i * div_h + 0.5;
+   80   2          for (j = 0; j < LCDW; j++) {
+   81   3            line = j * div_w + 0.5;
+   82   3            Image_Use[i][j] =mt9v03x_image[row][line];
+   83   3          }
+   84   2        }
+   85   1        mt9v03x_finish_flag = 0;  //Ê¹ÓÃÍêÒ»Ö¡DMA´«ÊäµÄÍ¼ÏñÍ¼Ïñ  ¿ÉÒÔ¿ªÊ¼´«ÊäÏÂÒ»Ö¡
+   86   1      }
+   87          //-------------------------------------------------------------------------------------------------------
+             -------------
+   88          //  @brief      ÓÅ»¯µÄ´ó½ò·¨
+   89          //  @param      image  Í¼ÏñÊý×é
+   90          //  @param      clo    ¿í
+   91          //  @param      row    ¸ß
+   92          //  @param      pixel_threshold ãÐÖµ·ÖÀë
+   93          //  @return     uint8
+   94          //-------------------------------------------------------------------------------------------------------
+             -------------
+   95          uint8 Threshold_deal(uint8* image,uint16 col, uint16 row,uint32 pixel_threshold) 
+   96          {
+   97   1        uint8* shuzu = image;  //Ö¸ÏòÏñËØÊý¾ÝµÄÖ¸Õë
+   98   1        float w0, w1, u0tmp, u1tmp, u0, u1, u, deltaTmp, deltaMax ;
+   99   1        uint16 width = col;
+  100   1        uint16 height = row;
+  101   1        int pixelCount[GrayScale];
+  102   1        float pixelPro[GrayScale];
+  103   1        uint32 gray_sum = 0;
+  104   1        uint8 threshold = 0;
+  105   1        int pixelSum = width * height;
+  106   1        uint16 i, j=0;                                                                 
+  107   1        for (i = 0; i < GrayScale; i++)
+  108   1        {
+  109   2          pixelCount[i] = 0;
+  110   2          pixelPro[i] = 0;
+  111   2        }
+  112   1        //Í³¼Æ»Ò¶È¼¶ÖÐÃ¿¸öÏñËØÔÚÕû·ùÍ¼ÏñÖÐµÄ¸öÊý
+  113   1        for (i = 0; i<height; i += 1) 
+  114   1        {
+  115   2          for (j = 0; j< width; j += 1) 
+  116   2                {
+  117   3            // if((sun_mode&&shuzu[i*width+j]<pixel_threshold)||(!sun_mode))
+  118   3            //{
+  119   3            pixelCount[(int)shuzu[i * width + j]]++;  //½«µ±Ç°µÄµãµÄÏñËØÖµ×÷Îª¼ÆÊýÊý×éµÄÏÂ±ê
+C251 COMPILER V5.60.0,  camer                                                              16/04/26  14:49:03  PAGE 3   
+
+  120   3            gray_sum += (int)shuzu[i * width + j];  //»Ò¶ÈÖµ×ÜºÍ
+  121   3            //}
+  122   3           }
+  123   2        }
+  124   1        //¼ÆËãÃ¿¸öÏñËØÖµµÄµãÔÚÕû·ùÍ¼ÏñÖÐµÄ±ÈÀý
+  125   1        for (i = 0; i < GrayScale; i++) 
+  126   1        {
+  127   2          pixelPro[i] = (float)pixelCount[i] / pixelSum;
+  128   2        }
+  129   1        //±éÀú»Ò¶È¼¶[0,255]
+  130   1        w0 = 0;w1 = 0; u0tmp = 0; u1tmp = 0; deltaMax = 0; deltaTmp = 0;u0=0;u1=0;u=0;
+  131   1        for (j = 0; j < pixel_threshold; j++)
+  132   1        {
+  133   2          w0 +=pixelPro[j];  //±³¾°²¿·ÖÃ¿¸ö»Ò¶ÈÖµµÄÏñËØµãËùÕ¼±ÈÀýÖ®ºÍ ¼´±³¾°²¿·ÖµÄ±ÈÀý
+  134   2          u0tmp += j * pixelPro[j];  //±³¾°²¿·Ö Ã¿¸ö»Ò¶ÈÖµµÄµãµÄ±ÈÀý *»Ò¶ÈÖµ
+  135   2      
+  136   2          w1 = 1 - w0;
+  137   2          u1tmp = gray_sum / pixelSum - u0tmp;
+  138   2      
+  139   2          u0 = u0tmp / w0;    //±³¾°Æ½¾ù»Ò¶È
+  140   2          u1 = u1tmp / w1;    //Ç°¾°Æ½¾ù»Ò¶È
+  141   2          u = u0tmp + u1tmp;  //È«¾ÖÆ½¾ù»Ò¶È
+  142   2          deltaTmp = w0 * pow((u0 - u), 2) + w1 * pow((u1 - u), 2);
+  143   2          if (deltaTmp > deltaMax) 
+  144   2              {
+  145   3            deltaMax = deltaTmp;
+  146   3            threshold = j;
+  147   3          }
+  148   2          if (deltaTmp < deltaMax) break;
+  149   2        }
+  150   1        return threshold;
+  151   1      }
+  152          void Get01change_dajin()
+  153          {
+  154   1        uint8 i, j = 0;
+  155   1        uint8 thre;
+  156   1        ImageStatus.Threshold = Threshold_deal(Image_Use[0], LCDW, LCDH, ImageStatus.Threshold_detach);
+  157   1        if (ImageStatus.Threshold < ImageStatus.Threshold_static)
+  158   1          ImageStatus.Threshold = ImageStatus.Threshold_static;
+  159   1        for (i = 0; i < LCDH; i++) {
+  160   2          for (j = 0; j < LCDW; j++) {
+  161   3            if (j <= 15)
+  162   3              thre = ImageStatus.Threshold - 10;
+  163   3            else if ((j > 70 && j <= 75))
+  164   3              thre = ImageStatus.Threshold - 10;
+  165   3            else if (j >= 65)
+  166   3              thre = ImageStatus.Threshold - 10;
+  167   3            else
+  168   3              thre = ImageStatus.Threshold;
+  169   3      
+  170   3            if (Image_Use[i][j] >(thre))         //ÊýÖµÔ½´ó£¬ÏÔÊ¾µÄÄÚÈÝÔ½¶à£¬½ÏÇ³µÄÍ¼ÏñÒ²ÄÜÏÔÊ¾³öÀ´
+  171   3              Pixle[i][j] = 1;  //°×
+  172   3            else
+  173   3              Pixle[i][j] = 0;  //ºÚ
+  174   3          }
+  175   2        }
+  176   1      }
+  177          //******************»­µ×±ßµÄÏß******************************
+  178          static uint8 DrawLinesFirst(void) 
+  179          {                                                   //ImageSensorMid     Í¼ÏñÆÁÄ»ÖÐµã
+  180   1        PicTemp = Pixle[59];
+  181   1        if (*(PicTemp + ImageSensorMid) == 0)                 //Èç¹ûµ×±ßÍ¼ÏñÖÐµãÎªºÚ£¬Òì³£Çé¿ö
+  182   1        {
+  183   2          for (Xsite = 0; Xsite < ImageSensorMid; Xsite++)    //ÕÒ×óÓÒ±ßÏß
+  184   2          {
+  185   3            if (*(PicTemp + ImageSensorMid - Xsite) != 0)     //Ò»µ©ÕÒµ½×ó»òÓÒÈüµÀµ½ÖÐÐÄ¾àÀë£¬¾Íbreak
+C251 COMPILER V5.60.0,  camer                                                              16/04/26  14:49:03  PAGE 4   
+
+  186   3              break;                                          //²¢ÇÒ¼ÇÂ¼Xsite
+  187   3            if (*(PicTemp + ImageSensorMid + Xsite) != 0)
+  188   3              break;
+  189   3          }
+  190   2         if (*(PicTemp + ImageSensorMid - Xsite) != 0)       //ÈüµÀÈç¹ûÔÚ×ó±ßµÄ»°
+  191   2         {
+  192   3            BottomBorderRight = ImageSensorMid - Xsite + 1;   // 59ÐÐÓÒ±ßÏßÓÐÀ²
+  193   3           for (Xsite = BottomBorderRight; Xsite > 0; Xsite--)  //¿ªÊ¼ÕÒ59ÐÐ×ó±ßÏß
+  194   3           {
+  195   4              if (*(PicTemp + Xsite) == 0 &&*(PicTemp + Xsite - 1) == 0)                //Á¬ÐøÁ½¸öºÚµã£¬ÂË²¨
+  196   4              {
+  197   5                BottomBorderLeft = Xsite;                     //×ó±ßÏßÕÒµ½
+  198   5                break;
+  199   5              } else if (Xsite == 1)
+  200   4                      {
+  201   5                BottomBorderLeft = 0;                         //ËÑË÷µ½×îºóÁË£¬¿´²»µ½×ó±ßÏß£¬×ó±ßÏßÈÏÎªÊÇ0
+  202   5                break;
+  203   5              }
+  204   4           }
+  205   3      //ÉÏÃæÎª×ó±ß½ç£¬ÏÂÃæÎªÓÒ±ß½ç*****************************************    
+  206   3          } else if (*(PicTemp + ImageSensorMid + Xsite) != 0)  //ÈüµÀÈç¹ûÔÚÓÒ±ßµÄ»°
+  207   2          {
+  208   3            BottomBorderLeft = ImageSensorMid + Xsite - 1;    // 59ÐÐ×ó±ßÏßÓÐÀ²
+  209   3            for (Xsite = BottomBorderLeft; Xsite < 79; Xsite++)  //¿ªÊ¼ÕÒ59ÐÐ×ó±ßÏß
+  210   3            {
+  211   4              if (  *(PicTemp + Xsite) == 0
+  212   4                  &&*(PicTemp + Xsite + 1) == 0)              //Á¬ÐøÁ½¸öºÚµã£¬ÂË²¨
+  213   4              {
+  214   5                BottomBorderRight = Xsite;                    //ÓÒ±ßÏßÕÒµ½
+  215   5                break;
+  216   5              } else if (Xsite == 78) {
+  217   5                BottomBorderRight = 79;                       //ËÑË÷µ½×îºóÁË£¬¿´²»µ½ÓÒ±ßÏß£¬×ó±ßÏßÈÏÎªÊÇ79
+  218   5                break;
+  219   5              }
+  220   4            }
+  221   3          }
+  222   2        }
+  223   1        //ÏÂÃæÊÇÕý³£µÄ**********************************************
+  224   1        else                                                //×ó±ßÏßÖÐµãÊÇ°×µÄ£¬±È½ÏÕý³£µÄÇé¿ö
+  225   1        {
+  226   2          for (Xsite = 79; Xsite >ImageSensorMid; Xsite--)   //Ò»¸öµãÒ»¸öµãµØËÑË÷ÓÒ±ßÏß
+  227   2          {
+  228   3            if (  *(PicTemp + Xsite) == 1
+  229   3                &&*(PicTemp + Xsite - 1) == 1)                     //Á½¸ö°×µã
+  230   3            {
+  231   4              BottomBorderRight = Xsite;                      //ÕÒµ½¾Í¼ÇÂ¼
+  232   4              break;
+  233   4            } else if(Xsite == 40) 
+  234   3                {
+  235   4              BottomBorderRight = 39;                         //ÕÒ²»µ½ÈÏÎª79
+  236   4              break;
+  237   4            }
+  238   3          }
+  239   2          for (Xsite = 0; Xsite < ImageSensorMid; Xsite++)    //Ò»¸öµãÒ»¸öµãµØËÑË÷×ó±ßÏß
+  240   2          {
+  241   3            if (  *(PicTemp + Xsite) == 1
+  242   3                &&*(PicTemp + Xsite + 1) == 1)                //Á¬ÐøÁ½¸öºÚµã£¬ÂË²¨
+  243   3            {
+  244   4              BottomBorderLeft = Xsite;                       //ÕÒµ½¾Í¼ÇÂ¼
+  245   4              break;
+  246   4            } else if (Xsite == 38) {
+  247   4              BottomBorderLeft = 39;                           //ÕÒ²»µ½ÈÏÎª0
+  248   4              break;
+  249   4            }
+  250   3          }
+  251   2        }
+C251 COMPILER V5.60.0,  camer                                                              16/04/26  14:49:03  PAGE 5   
+
+  252   1        BottomCenter =(BottomBorderLeft + BottomBorderRight) / 2;   // 59ÐÐÖÐµãÖ±½ÓÈ¡Æ½¾ù
+  253   1        ImageDeal[59].LeftBorder = BottomBorderLeft;                //ÔÚÊý×éÀïÃæ¼ÇÂ¼Ò»ÏÂÐÅÏ¢£¬µÚÒ»ÐÐÌØÊâÒ»µã¶øÒ
+             -Ñ
+  254   1        ImageDeal[59].RightBorder = BottomBorderRight;
+  255   1        ImageDeal[59].Center = BottomCenter;                        //È·¶¨×îµ×±ß
+  256   1        ImageDeal[59].Wide = BottomBorderRight - BottomBorderLeft;  //´æ´¢¿í¶ÈÐÅÏ¢
+  257   1        ImageDeal[59].IsLeftFind = 'T';
+  258   1        ImageDeal[59].IsRightFind = 'T';
+  259   1        for (Ysite = 58; Ysite > 54; Ysite--)                       //ÓÉÖÐ¼äÏòÁ½±ßÈ·¶¨µ×±ßÎåÐÐ
+  260   1        {
+  261   2          PicTemp = Pixle[Ysite];
+  262   2          for (Xsite = 79; Xsite > ImageDeal[Ysite + 1].Center;Xsite--)                                        
+             -     //ºÍÇ°ÃæÒ»ÑùµÄËÑË÷
+  263   2          {
+  264   3            if (*(PicTemp + Xsite) == 1 && *(PicTemp + Xsite - 1) == 1) {
+  265   4              ImageDeal[Ysite].RightBorder = Xsite;
+  266   4              break;
+  267   4            } else if (Xsite == (ImageDeal[Ysite + 1].Center+1)) {
+  268   4              ImageDeal[Ysite].RightBorder = ImageDeal[Ysite + 1].Center;
+  269   4              break;
+  270   4            }
+  271   3          }
+  272   2          for (Xsite = 0; Xsite < ImageDeal[Ysite + 1].Center;Xsite++)                                         
+             -    //ºÍÇ°ÃæÒ»ÑùµÄËÑË÷
+  273   2          {
+  274   3            if (*(PicTemp + Xsite) == 1 && *(PicTemp + Xsite + 1) == 1) {
+  275   4              ImageDeal[Ysite].LeftBorder = Xsite;
+  276   4              break;
+  277   4            } else if (Xsite == (ImageDeal[Ysite + 1].Center-1)) {
+  278   4              ImageDeal[Ysite].LeftBorder = ImageDeal[Ysite + 1].Center;
+  279   4              break;
+  280   4            }
+  281   3          }
+  282   2          ImageDeal[Ysite].IsLeftFind = 'T';                        //ÕâÐ©ÐÅÏ¢´æ´¢µ½Êý×éÀï
+  283   2          ImageDeal[Ysite].IsRightFind = 'T';
+  284   2          ImageDeal[Ysite].Center =
+  285   2              (ImageDeal[Ysite].RightBorder + ImageDeal[Ysite].LeftBorder) /2; //´æ´¢ÖÐµã
+  286   2          ImageDeal[Ysite].Wide =
+  287   2              ImageDeal[Ysite].RightBorder - ImageDeal[Ysite].LeftBorder;      //´æ´¢¿í¶È
+  288   2        }
+  289   1        return 'T';
+  290   1      }   
+  291          //***************ÏñËØÂË²¨********************************************
+  292          //******************************************************************
+  293          void Pixle_Filter() {
+  294   1        int nr;  //ÐÐ
+  295   1        int nc;  //ÁÐ
+  296   1        for (nr = 10; nr < 40; nr++) {
+  297   2          for (nc = 10; nc < 70; nc = nc + 1) {
+  298   3            if ((Pixle[nr][nc] == 0) && (Pixle[nr - 1][nc] + Pixle[nr + 1][nc] +Pixle[nr][nc + 1] + Pixle[nr][n
+             -c - 1] >=4)) 
+  299   3                      {
+  300   4              Pixle[nr][nc] = 1;
+  301   4              }
+  302   3          }
+  303   2        }
+  304   1      }
+  305          /**************************±ßÏß×·Öð´óÖÂµÃµ½È«²¿±ßÏß***************************/
+  306          //*****************************************************************************
+  307          //*******************************************************************************
+  308          static void DrawLinesProcess(void)  //²»ÓÃ¸ü¸Ä
+  309          {
+  310   1        uint8 L_Found_T = 'F';  //È·¶¨ÎÞ±ßÐ±ÂÊµÄ»ù×¼ÓÐ±ßÐÐÊÇ·ñ±»ÕÒµ½µÄ±êÖ¾
+  311   1        uint8 Get_L_line = 'F';  //ÕÒµ½ÕâÒ»Ö¡Í¼ÏñµÄ»ù×¼×óÐ±ÂÊ
+  312   1        uint8 R_Found_T = 'F';  //È·¶¨ÎÞ±ßÐ±ÂÊµÄ»ù×¼ÓÐ±ßÐÐÊÇ·ñ±»ÕÒµ½µÄ±êÖ¾
+  313   1        uint8 Get_R_line = 'F';  //ÕÒµ½ÕâÒ»Ö¡Í¼ÏñµÄ»ù×¼ÓÒÐ±ÂÊ
+C251 COMPILER V5.60.0,  camer                                                              16/04/26  14:49:03  PAGE 6   
+
+  314   1        float D_L = 0;           //ÑÓ³¤Ïß×ó±ßÏßÐ±ÂÊ
+  315   1        float D_R = 0;           //ÑÓ³¤ÏßÓÒ±ßÏßÐ±ÂÊ
+  316   1        int ytemp_W_L;           //¼Ç×¡Ê×´Î×ó¶ª±ßÐÐ
+  317   1        int ytemp_W_R;           //¼Ç×¡Ê×´ÎÓÒ¶ª±ßÐÐ
+  318   1        int ysite = 0;
+  319   1        uint8 L_found_point;
+  320   1        uint8 R_found_point;
+  321   1        ExtenRFlag = 0;          //±êÖ¾Î»Çå0
+  322   1        ExtenLFlag = 0;
+  323   1        ImageStatus.Left_Line = 0;
+  324   1        ImageStatus.WhiteLine = 0;
+  325   1        ImageStatus.Right_Line = 0;
+  326   1        for (Ysite = 54 ; Ysite > ImageStatus.OFFLine; Ysite--)            //Ç°5ÐÐ´¦Àí¹ýÁË£¬ÏÂÃæ´Ó55ÐÐµ½£¨Éè¶¨µ
+             -Ä²»´¦ÀíµÄÐÐOFFLine£©
+  327   1        { //Ì«Ô¶µÄÍ¼Ïñ²»ÎÈ¶¨£¬OFFLineÒÔºóµÄ²»´¦Àí
+  328   2          PicTemp = Pixle[Ysite];
+  329   2          if (ImageStatus.Road_type != Cross_ture/* &&SystemData.SpeedData.Length*OX>500*/)
+  330   2              {
+  331   3            IntervalLow =ImageDeal[Ysite + 1].RightBorder -ImageScanInterval;             //´ÓÉÏÒ»ÐÐÓÒ±ßÏß-Inte
+             -rvalµÄµã¿ªÊ¼£¨È·¶¨É¨Ãè¿ªÊ¼µã£©
+  332   3            IntervalHigh =ImageDeal[Ysite + 1].RightBorder + ImageScanInterval;           //µ½ÉÏÒ»ÐÐÓÒ±ßÏß+Inte
+             -rvalµÄµã½áÊø£¨È·¶¨É¨Ãè½áÊøµã£©
+  333   3          } else 
+  334   2              {
+  335   3            IntervalLow =ImageDeal[Ysite + 1].RightBorder -ImageScanInterval_Cross;   //´ÓÉÏÒ»ÐÐÓÒ±ßÏß-Interval
+             -_CrossµÄµã¿ªÊ¼£¨È·¶¨É¨Ãè¿ªÊ¼µã£©
+  336   3            IntervalHigh = ImageDeal[Ysite + 1].RightBorder + ImageScanInterval_Cross; //µ½ÉÏÒ»ÐÐÓÒ±ßÏß+Interva
+             -l_CrossµÄµã¿ªÊ¼£¨È·¶¨É¨Ãè¿ªÊ¼µã£©
+  337   3          }
+  338   2          LimitL(IntervalLow);   //È·¶¨×óÉ¨ÃèÇø¼ä²¢½øÐÐÏÞÖÆ
+  339   2          LimitH(IntervalHigh);  //È·¶¨ÓÒÉ¨ÃèÇø¼ä²¢½øÐÐÏÞÖÆ
+  340   2          GetJumpPointFromDet(PicTemp, 'R', IntervalLow, IntervalHigh,&JumpPoint[1]);     //É¨ÓÒ±ßÏß
+  341   2      
+  342   2          IntervalLow =ImageDeal[Ysite + 1].LeftBorder -ImageScanInterval;     //´ÓÉÏÒ»ÐÐ×ó±ßÏß-5µÄµã¿ªÊ¼£¨È·¶¨
+             -É¨Ãè¿ªÊ¼µã£©
+  343   2          IntervalHigh =ImageDeal[Ysite + 1].LeftBorder +ImageScanInterval;    //µ½ÉÏÒ»ÐÐ×ó±ßÏß+5µÄµã½áÊø£¨È·¶¨
+             -É¨Ãè½áÊøµã£©
+  344   2      
+  345   2          LimitL(IntervalLow);   //È·¶¨×óÉ¨ÃèÇø¼ä²¢½øÐÐÏÞÖÆ
+  346   2          LimitH(IntervalHigh);  //È·¶¨ÓÒÉ¨ÃèÇø¼ä²¢½øÐÐÏÞÖÆ
+  347   2          GetJumpPointFromDet(PicTemp, 'L', IntervalLow, IntervalHigh,&JumpPoint[0]);
+  348   2         //ÖØÐÂÈ·¶¨Ð¡Ìø±ß
+  349   2          if (JumpPoint[0].type =='W')                                                    //Èç¹û±¾ÐÐ×ó±ßÏß²»Õý³
+             -£Ìø±ä£¬¼´Õâ10¸öµã¶¼ÊÇ°×µÄ
+  350   2          {
+  351   3            ImageDeal[Ysite].LeftBorder =ImageDeal[Ysite + 1].LeftBorder;                 //±¾ÐÐ×ó±ßÏßÓÃÉÏÒ»ÐÐµ
+             -ÄÊýÖµ
+  352   3          } else                                                                          //×ó±ßÏßÕý³£
+  353   2          {
+  354   3            ImageDeal[Ysite].LeftBorder = JumpPoint[0].point;                             //¼ÇÂ¼ÏÂÀ´À²
+  355   3          }
+  356   2          if (JumpPoint[1].type == 'W')                                                   //Èç¹û±¾ÐÐÓÒ±ßÏß²»Õý³
+             -£Ìø±ä
+  357   2          {
+  358   3            ImageDeal[Ysite].RightBorder =ImageDeal[Ysite + 1].RightBorder;               //±¾ÐÐÓÒ±ßÏßÓÃÉÏÒ»ÐÐµ
+             -ÄÊýÖµ
+  359   3          } else                                                                          //ÓÒ±ßÏßÕý³£
+  360   2          {
+  361   3            ImageDeal[Ysite].RightBorder = JumpPoint[1].point;                            //¼ÇÂ¼ÏÂÀ´À²
+  362   3          }
+  363   2          ImageDeal[Ysite].IsLeftFind =JumpPoint[0].type;                                 //¼ÇÂ¼±¾ÐÐÊÇ·ñÕÒµ½±ßÏ
+             -ß£¬¼´±ßÏßÀàÐÍ
+  364   2          ImageDeal[Ysite].IsRightFind = JumpPoint[1].type;
+  365   2      
+  366   2          //ÖØÐÂÈ·¶¨ÄÇÐ©´óÌø±äµÄ±ßÔµ
+  367   2          if(( ImageDeal[Ysite].IsLeftFind == 'H'||ImageDeal[Ysite].IsRightFind == 'H')) 
+C251 COMPILER V5.60.0,  camer                                                              16/04/26  14:49:03  PAGE 7   
+
+  368   2         {
+  369   3            if (ImageDeal[Ysite].IsLeftFind == 'H')             //Èç¹û×ó±ßÏß´óÌø±ä
+  370   3              for (Xsite = (ImageDeal[Ysite].LeftBorder + 1); Xsite <= (ImageDeal[Ysite].RightBorder - 1);Xsite
+             -++)                                                           //×óÓÒ±ßÏßÖ®¼äÖØÐÂÉ¨Ãè
+  371   3              {
+  372   4                if ((*(PicTemp + Xsite) == 0) && (*(PicTemp + Xsite + 1) != 0)) 
+  373   4                              {
+  374   5                  ImageDeal[Ysite].LeftBorder =Xsite;   //Èç¹ûÉÏÒ»ÐÐ×ó±ßÏßµÄÓÒ±ßÓÐºÚ°×Ìø±äÔòÎª¾ø¶Ô±ßÏßÖ±½ÓÈ¡³ö
+  375   5                  ImageDeal[Ysite].IsLeftFind = 'T';
+  376   5                  break;
+  377   5                  } else if (*(PicTemp + Xsite) != 0)      //Ò»µ©³öÏÖ°×µãÔòÖ±½ÓÌø³ö
+  378   4                  break;
+  379   4                else if(Xsite ==(ImageDeal[Ysite].RightBorder - 1))
+  380   4                {
+  381   5                  ImageDeal[Ysite].IsLeftFind = 'T';
+  382   5                  break;
+  383   5                }
+  384   4              }
+  385   3            if ((ImageDeal[Ysite].RightBorder - ImageDeal[Ysite].LeftBorder) <=7)                              
+             -//Í¼Ïñ¿í¶ÈÏÞ¶¨
+  386   3            {
+  387   4              ImageStatus.OFFLine = Ysite + 1;  //Èç¹ûÕâÐÐ±È7Ð¡ÁËºóÃæÖ±½Ó²»ÒªÁË
+  388   4              break;
+  389   4            }
+  390   3            if (ImageDeal[Ysite].IsRightFind == 'H')
+  391   3              for(Xsite = (ImageDeal[Ysite].RightBorder - 1);Xsite >= (ImageDeal[Ysite].LeftBorder + 1); Xsite-
+             --)
+  392   3                      {
+  393   4                if ((*(PicTemp + Xsite) == 0) && (*(PicTemp + Xsite - 1) != 0)) 
+  394   4                        {
+  395   5                  ImageDeal[Ysite].RightBorder =Xsite;                    //Èç¹ûÓÒ±ßÏßµÄ×ó±ß»¹ÓÐºÚ°×Ìø±äÔòÎª¾ø¶
+             -Ô±ßÏßÖ±½ÓÈ¡³ö
+  396   5                  ImageDeal[Ysite].IsRightFind = 'T';
+  397   5                  break;
+  398   5                } else if (*(PicTemp + Xsite) != 0)
+  399   4                  break;
+  400   4                else if (Xsite == (ImageDeal[Ysite].LeftBorder + 1))
+  401   4                {
+  402   5                  ImageDeal[Ysite].RightBorder = Xsite;
+  403   5                  ImageDeal[Ysite].IsRightFind = 'T';
+  404   5                  break;
+  405   5                }
+  406   4            }
+  407   3          }
+  408   2       /***********ÖØÐÂÈ·¶¨ÎÞ±ßÐÐ************/
+  409   2      //´¦ÀíÕâÐ©±êÖ¾Î»
+  410   2               ysite = 0;
+  411   2               L_found_point = 0;
+  412   2           R_found_point = 0;
+  413   2          if(ImageStatus.Road_type != Ramp)
+  414   2          {
+  415   3          if (ImageDeal[Ysite].IsRightFind == 'W'&&Ysite > 10&&Ysite < 50)//×îÔç³öÏÖµÄÎÞ±ßÐÐ
+  416   3          {
+  417   4            if (Get_R_line == 'F')    //ÕâÒ»Ö¡Í¼ÏñÃ»ÓÐÅÜ¹ýÕâ¸öÕÒ»ù×¼ÏßµÄ´úÂë¶Î²ÅÔËÐÐ
+  418   4            {
+  419   5              Get_R_line = 'T';       //ÕÒÁË  Ò»Ö¡Í¼ÏñÖ»ÅÜÒ»´Î ÖÃÎªT
+  420   5              ytemp_W_R = Ysite + 2;
+  421   5              for (ysite = Ysite + 1; ysite < Ysite + 15; ysite++) 
+  422   5                      {
+  423   6                if (ImageDeal[ysite].IsRightFind =='T')  //ÍùÎÞ±ßÐÐÏÂÃæËÑË÷  Ò»°ã¶¼ÊÇÓÐ±ßµÄ
+  424   6                  R_found_point++;
+  425   6              }
+  426   5              if (R_found_point >8)                      //ÕÒµ½»ù×¼Ð±ÂÊ±ß  ×öÑÓ³¤ÏßÖØÐÂÈ·¶¨ÎÞ±ß   µ±ÓÐ±ßµÄµãÊý´
+             -óÓÚ8
+  427   5              {
+  428   6                D_R = ((float)(ImageDeal[Ysite + R_found_point].RightBorder - ImageDeal[Ysite + 3].RightBorder)
+C251 COMPILER V5.60.0,  camer                                                              16/04/26  14:49:03  PAGE 8   
+
+             -) /((float)(R_found_point - 3));
+  429   6                                                        //ÇóÏÂÃæÕâÐ©µãÁ¬ÆðÀ´µÄÐ±ÂÊ
+  430   6                                                        //ºÃ¸øÎÞ±ßÐÐ×öÑÓ³¤Ïß×ó¸ö»ù×¼
+  431   6                if (D_R > 0) {
+  432   7                  R_Found_T ='T';                       //Èç¹ûÐ±ÂÊ´óÓÚ0  ÄÇÃ´ÕÒµ½ÁËÕâ¸ö»ù×¼ÐÐ  ÒòÎªÌÝÐÎ»û±ä
+  433   7                                                        //ËùÒÔÒ»°ãÇé¿ö¶¼ÊÇÐ±ÂÊ´óÓÚ0  Ð¡ÓÚ0µÄÇé¿öÒ²²»ÓÃÑÓ³¤ Ã»±Ø
+             -Òª
+  434   7                } else {
+  435   7                  R_Found_T = 'F';                      //Ã»ÓÐÕÒµ½Õâ¸ö»ù×¼ÐÐ
+  436   7                  if (D_R < 0)
+  437   7                    ExtenRFlag = 'F';                   //Õâ¸ö±êÖ¾Î»ÓÃÓÚÊ®×Ö½Çµã²¹Ïß  ·ÀÖ¹Í¼ÏñÎó²¹ÓÃµÄ
+  438   7                }
+  439   6              }
+  440   5            }
+  441   4            if (R_Found_T == 'T')
+  442   4              ImageDeal[Ysite].RightBorder =ImageDeal[ytemp_W_R].RightBorder -D_R * (ytemp_W_R - Ysite);  //Èç¹
+             -ûÕÒµ½ÁË ÄÇÃ´ÒÔ»ù×¼ÐÐ×öÑÓ³¤Ïß
+  443   4      
+  444   4            LimitL(ImageDeal[Ysite].RightBorder);  //ÏÞ·ù
+  445   4            LimitH(ImageDeal[Ysite].RightBorder);  //ÏÞ·ù
+  446   4          }
+  447   3      
+  448   3          if (ImageDeal[Ysite].IsLeftFind == 'W' && Ysite > 10 && Ysite < 50)    //ÏÂÃæÍ¬Àí  ×ó±ß½ç
+  449   3          {
+  450   4            if (Get_L_line == 'F') {
+  451   5              Get_L_line = 'T';
+  452   5              ytemp_W_L = Ysite + 2;
+  453   5              for (ysite = Ysite + 1; ysite < Ysite + 15; ysite++) {
+  454   6                if (ImageDeal[ysite].IsLeftFind == 'T')
+  455   6                  L_found_point++;
+  456   6              }
+  457   5              if (L_found_point > 8)              //ÕÒµ½»ù×¼Ð±ÂÊ±ß  ×öÑÓ³¤ÏßÖØÐÂÈ·¶¨ÎÞ±ß
+  458   5              {
+  459   6                D_L = ((float)(ImageDeal[Ysite + 3].LeftBorder -ImageDeal[Ysite + L_found_point].LeftBorder)) /
+             -((float)(L_found_point - 3));
+  460   6                if (D_L > 0) {
+  461   7                  L_Found_T = 'T';
+  462   7      
+  463   7                } else {
+  464   7                  L_Found_T = 'F';
+  465   7                  if (D_L < 0)
+  466   7                    ExtenLFlag = 'F';
+  467   7                }
+  468   6              }
+  469   5            }
+  470   4      
+  471   4            if (L_Found_T == 'T')
+  472   4              ImageDeal[Ysite].LeftBorder =ImageDeal[ytemp_W_L].LeftBorder + D_L * (ytemp_W_L - Ysite);
+  473   4      
+  474   4            LimitL(ImageDeal[Ysite].LeftBorder);  //ÏÞ·ù
+  475   4            LimitH(ImageDeal[Ysite].LeftBorder);  //ÏÞ·ù
+  476   4          }
+  477   3         }
+  478   2          if (ImageDeal[Ysite].IsLeftFind == 'W'&&ImageDeal[Ysite].IsRightFind == 'W')
+  479   2               {
+  480   3                   ImageStatus.WhiteLine++;  //ÒªÊÇ×óÓÒ¶¼ÎÞ±ß£¬¶ª±ßÊý+1
+  481   3               }
+  482   2              if (ImageDeal[Ysite].IsLeftFind == 'W'&&Ysite<55)
+  483   2              {
+  484   3                   ImageStatus.Left_Line++;
+  485   3              }
+  486   2              if (ImageDeal[Ysite].IsRightFind == 'W'&&Ysite<55)
+  487   2              {
+  488   3                   ImageStatus.Right_Line++;
+  489   3              }
+  490   2      
+C251 COMPILER V5.60.0,  camer                                                              16/04/26  14:49:03  PAGE 9   
+
+  491   2      
+  492   2            LimitL(ImageDeal[Ysite].LeftBorder);   //ÏÞ·ù
+  493   2            LimitH(ImageDeal[Ysite].LeftBorder);   //ÏÞ·ù
+  494   2            LimitL(ImageDeal[Ysite].RightBorder);  //ÏÞ·ù
+  495   2            LimitH(ImageDeal[Ysite].RightBorder);  //ÏÞ·ù
+  496   2      
+  497   2            ImageDeal[Ysite].Wide =ImageDeal[Ysite].RightBorder - ImageDeal[Ysite].LeftBorder;
+  498   2            ImageDeal[Ysite].Center =(ImageDeal[Ysite].RightBorder + ImageDeal[Ysite].LeftBorder) / 2;
+  499   2      
+  500   2          if (ImageDeal[Ysite].Wide <= 7)         //ÖØÐÂÈ·¶¨¿ÉÊÓ¾àÀë
+  501   2          {
+  502   3            ImageStatus.OFFLine = Ysite + 1;
+  503   3            break;
+  504   3          }else if (ImageDeal[Ysite].RightBorder <= 1||ImageDeal[Ysite].LeftBorder >= 70) 
+  505   2              {
+  506   3               ImageStatus.OFFLine = Ysite + 1;
+  507   3               break;
+  508   3          }                                        //µ±Í¼Ïñ¿í¶ÈÐ¡ÓÚ0»òÕß×óÓÒ±ß´ïµ½Ò»¶¨µÄÏÞÖÆÊ±£¬ÔòÖÕÖ¹Ñ²±ß
+  509   2        }
+  510   1        return;
+  511   1      }
+  512          //**********************ÕÒÌø±äµãº¯Êý***********************************************
+  513          //****************************************************************************
+  514          void GetJumpPointFromDet(uint8* p,uint8 type,int L,int H,JumpPointtypedef* Q)  //µÚÒ»¸ö²ÎÊýÊÇÒª²éÕÒµÄÊý×é
+             -£¨80¸öµã£©                                                                            //µÚ¶þ¸öÉ¨×ó±ßÏß»¹ÊÇÉ¨ÓÒ±ßÏß
+  515          {                                                                              //ÈýËÄÊÇ¿ªÊ¼ºÍ½áÊøµã
+  516   1        int i = 0;
+  517   1        if (type == 'L')                              //É¨Ãè×ó±ßÏß
+  518   1        {
+  519   2          for(i = H; i >= L; i--) 
+  520   2              {
+  521   3            if(*(p + i) == 1 && *(p + i - 1) != 1)   //ÓÉºÚ±ä°×
+  522   3            {
+  523   4              Q->point = i;                           //¼ÇÂ¼×ó±ßÏß
+  524   4              Q->type = 'T';                          //ÕýÈ·Ìø±ä
+  525   4              break;
+  526   4            }else if(i == (L + 1))                  //Èô¹ûÉ¨µ½×îºóÒ²Ã»ÕÒµ½
+  527   3            {
+  528   4              if (*(p + (L + H) / 2) != 0)            //Èç¹ûÖÐ¼äÊÇ°×µÄ
+  529   4              {
+  530   5                Q->point = (L + H) / 2;               //ÈÏÎª×ó±ßÏßÊÇÖÐµã
+  531   5                Q->type = 'W';                        //·ÇÕýÈ·Ìø±äÇÒÖÐ¼äÎª°×£¬ÈÏÎªÃ»ÓÐ±ß
+  532   5                break;
+  533   5              } else                                  //·ÇÕýÈ·Ìø±äÇÒÖÐ¼äÎªºÚ
+  534   4              {
+  535   5                Q->point = H;                         //Èç¹ûÖÐ¼äÊÇºÚµÄ
+  536   5                Q->type = 'H';                        //×ó±ßÏßÖ±½Ó×î´óÖµ£¬ÈÏÎªÊÇ´óÌø±ä
+  537   5                break;
+  538   5              }
+  539   4            }
+  540   3          }
+  541   2        } else if (type == 'R')                       //É¨ÃèÓÒ±ßÏß
+  542   1        {
+  543   2          for (i = L; i <= H; i++)                    //´ÓÓÒÍù×óÉ¨
+  544   2          {
+  545   3            if (*(p + i) == 1 && *(p + i + 1) != 1)   //ÕÒÓÉºÚµ½°×µÄÌø±ä
+  546   3            {
+  547   4              Q->point = i;                           //¼ÇÂ¼
+  548   4              Q->type = 'T';
+  549   4              break;
+  550   4            } else if (i == (H - 1))                  //Èô¹ûÉ¨µ½×îºóÒ²Ã»ÕÒµ½
+  551   3            {
+  552   4              if (*(p + (L + H) / 2) != 0)            //Èç¹ûÖÐ¼äÊÇ°×µÄ
+  553   4              {
+  554   5                Q->point = (L + H) / 2;               //ÓÒ±ßÏßÊÇÖÐµã
+  555   5                Q->type = 'W';
+C251 COMPILER V5.60.0,  camer                                                              16/04/26  14:49:03  PAGE 10  
+
+  556   5                break;
+  557   5              } else                                  //Èç¹ûÖÐµãÊÇºÚµÄ
+  558   4              {
+  559   5                Q->point = L;                         //×ó±ßÏßÖ±½Ó×î´óÖµ
+  560   5                Q->type = 'H';
+  561   5                break;
+  562   5              }
+  563   4           }
+  564   3         }
+  565   2        }
+  566   1      }
+  567          /*ÉÏ½»´ó×óÓÒÊÖ·¨ÔòÉ¨Ïß£¬×÷Îª´¦ÀíÔ²»·µÈÅÐ¶ÏÔªËØµÄµÚ¶þÒÀ¾Ý*/
+  568          //-------------------------------------------------------------------------------------------------------
+             ---------------------------------------------------------
+  569          //  @name           Search_Bottom_Line_OTSU
+  570          //  @brief          »ñÈ¡µ×²ã×óÓÒ±ßÏß
+  571          //  @param          imageInput[IMAGE_ROW][IMAGE_COL]        ´«ÈëµÄÍ¼ÏñÊý×é
+  572          //  @param          Row                                     Í¼ÏñµÄYsite
+  573          //  @param          Col                                     Í¼ÏñµÄXsite
+  574          //  @return         Bottonline                              µ×±ßÐÐÑ¡Ôñ
+  575          //-------------------------------------------------------------------------------------------------------
+             --------------------------------------
+  576          void Search_Bottom_Line_OTSU(uint8 imageInput[LCDH][LCDW], uint8 Row, uint8 Col, uint8 Bottonline)
+  577          {
+  578   1          //Ñ°ÕÒ×ó±ß±ß½ç
+  579   1          for (Xsite = Col / 2-2; Xsite > 1; Xsite--)
+  580   1          {
+  581   2              if (imageInput[Bottonline][Xsite] == 1 && imageInput[Bottonline][Xsite - 1] == 0)
+  582   2              {
+  583   3                  ImageDeal[Bottonline].LeftBoundary = Xsite;//»ñÈ¡µ×±ß×ó±ßÏß
+  584   3                  break;
+  585   3              }
+  586   2          }
+  587   1          for (Xsite = Col / 2+2; Xsite < LCDW-1; Xsite++)
+  588   1          {
+  589   2              if (imageInput[Bottonline][Xsite] == 1 && imageInput[Bottonline][Xsite + 1] == 0)
+  590   2              {
+  591   3                  ImageDeal[Bottonline].RightBoundary = Xsite;//»ñÈ¡µ×±ßÓÒ±ßÏß
+  592   3                  break;
+  593   3              }
+  594   2          }
+  595   1      }
+*** WARNING C47 IN LINE 576 OF camer.c: 'Row': unreferenced parameter
+  596          //-------------------------------------------------------------------------------------------------------
+             ---------------------------------------------------------
+  597          //  @name           Search_Left_and_Right_Lines
+  598          //  @brief          Í¨¹ýsobelÌáÈ¡×óÓÒ±ßÏß
+  599          //  @param          imageInput[IMAGE_ROW][IMAGE_COL]        ´«ÈëµÄÍ¼ÏñÊý×é
+  600          //  @param          Row                                     Í¼ÏñµÄYsite
+  601          //  @param          Col                                     Í¼ÏñµÄXsite
+  602          //  @param          Bottonline                              µ×±ßÐÐÑ¡Ôñ
+  603          //  @return         ÎÞ
+  604          //-------------------------------------------------------------------------------------------------------
+             --------------------------------------
+  605          void Search_Left_and_Right_Lines(uint8 imageInput[LCDH][LCDW], uint8 Row, uint8 Col, uint8 Bottonline)
+  606          {
+  607   1        //¶¨ÒåÐ¡ÈËµÄµ±Ç°ÐÐ×ß×´Ì¬Î»ÖÃÎª ÉÏ ×ó ÏÂ ÓÒ Ò»´ÎÒªÇó 
+  608   1      //      £¨ÉÏ£º×ó±ßÎªºÚÉ« £©£¨×ó£ºÉÏ±ßÎªºÚÉ« £©
+  609   1      //  £¨ÏÂ£ºÓÒ±ßÎªºÚÉ«£© £¨ÓÒ£ºÏÂÃæÓÐºÚÉ«£©
+  610   1      /*  Ç°½ø·½Ïò¶¨Òå£º
+  611   1                      *   0
+  612   1                      * 3   1
+  613   1                      *   2
+  614   1      */
+  615   1      /*Ñ°×óÏß×ø±ê¹æÔò*/
+  616   1          uint8 Left_Rule[2][8] = {
+C251 COMPILER V5.60.0,  camer                                                              16/04/26  14:49:03  PAGE 11  
+
+  617   1                 {0,-1,1,0,0,1,-1,0 },//{0,-1},{1,0},{0,1},{-1,0},  (x,y )
+  618   1                 {-1,-1,1,-1,1,1,-1,1} //{-1,-1},{1,-1},{1,1},{-1,1}
+  619   1          };
+  620   1          /*Ñ°ÓÒÏß×ø±ê¹æÔò*/
+  621   1          int Right_Rule[2][8] = {
+  622   1               {0,-1,1,0,0,1,-1,0 },//{0,-1},{1,0},{0,1},{-1,0},
+  623   1               {1,-1,1,1,-1,1,-1,-1} //{1,-1},{1,1},{-1,1},{-1,-1}
+  624   1          };
+  625   1            int num=0;
+  626   1          uint8 Left_Ysite = Bottonline;
+  627   1          uint8 Left_Xsite = ImageDeal[Bottonline].LeftBoundary;
+  628   1          uint8 Left_Rirection = 0;//×ó±ß·½Ïò
+  629   1          uint8 Pixel_Left_Ysite = Bottonline;
+  630   1          uint8 Pixel_Left_Xsite = 0;
+  631   1      
+  632   1          uint8 Right_Ysite = Bottonline;
+  633   1          uint8 Right_Xsite = ImageDeal[Bottonline].RightBoundary;
+  634   1          uint8 Right_Rirection = 0;//ÓÒ±ß·½Ïò
+  635   1          uint8 Pixel_Right_Ysite = Bottonline;
+  636   1          uint8 Pixel_Right_Xsite = 0;
+  637   1          uint8 Ysite = Bottonline;
+  638   1          ImageStatus.OFFLineBoundary = 5;
+  639   1          while (1)
+  640   1          {
+  641   2                  num++;
+  642   2                  if(num>400)
+  643   2                  {
+  644   3                       ImageStatus.OFFLineBoundary = Ysite;
+  645   3                      break;
+  646   3                  }
+  647   2              if (Ysite >= Pixel_Left_Ysite && Ysite >= Pixel_Right_Ysite)
+  648   2              {
+  649   3                  if (Ysite < ImageStatus.OFFLineBoundary)
+  650   3                  {
+  651   4                      ImageStatus.OFFLineBoundary = Ysite;
+  652   4                      break;
+  653   4                  }
+  654   3                  else
+  655   3                  {
+  656   4                      Ysite--;
+  657   4                  }
+  658   3              }
+  659   2              /********************×ó±ßÑ²Ïß*******/
+  660   2              if ((Pixel_Left_Ysite > Ysite) || Ysite == ImageStatus.OFFLineBoundary)
+  661   2              {
+  662   3                  /*¼ÆËãÇ°·½×ø±ê*/
+  663   3                  Pixel_Left_Ysite = Left_Ysite + Left_Rule[0][2 * Left_Rirection + 1];
+  664   3                  Pixel_Left_Xsite = Left_Xsite + Left_Rule[0][2 * Left_Rirection];
+  665   3      
+  666   3                  if (imageInput[Pixel_Left_Ysite][Pixel_Left_Xsite] == 0)//Ç°·½ÊÇºÚÉ«
+  667   3                  {
+  668   4                      //Ë³Ê±ÕëÐý×ª90
+  669   4                      if (Left_Rirection == 3)
+  670   4                          Left_Rirection = 0;
+  671   4                      else
+  672   4                          Left_Rirection++;
+  673   4                  }
+  674   3                  else//Ç°·½ÊÇ°×É«
+  675   3                  {
+  676   4                      /*¼ÆËã×óÇ°·½×ø±ê*/
+  677   4                      Pixel_Left_Ysite = Left_Ysite + Left_Rule[1][2 * Left_Rirection + 1];
+  678   4                      Pixel_Left_Xsite = Left_Xsite + Left_Rule[1][2 * Left_Rirection];
+  679   4      
+  680   4                      if (imageInput[Pixel_Left_Ysite][Pixel_Left_Xsite] == 0)//×óÇ°·½ÎªºÚÉ«
+  681   4                      {
+  682   5                          //·½Ïò²»±ä  Left_Rirection
+C251 COMPILER V5.60.0,  camer                                                              16/04/26  14:49:03  PAGE 12  
+
+  683   5                          Left_Ysite = Left_Ysite + Left_Rule[0][2 * Left_Rirection + 1];
+  684   5                          Left_Xsite = Left_Xsite + Left_Rule[0][2 * Left_Rirection];
+  685   5                          if (ImageDeal[Left_Ysite].LeftBoundary_First == 0){
+  686   6                              ImageDeal[Left_Ysite].LeftBoundary_First = Left_Xsite;
+  687   6                              ImageDeal[Left_Ysite].LeftBoundary = Left_Xsite;
+  688   6                          }
+  689   5                      }
+  690   4                      else//×óÇ°·½Îª°×É«
+  691   4                      {
+  692   5                          // ·½Ïò·¢Éú¸Ä±ä Left_Rirection  ÄæÊ±Õë90¶È
+  693   5                          Left_Ysite = Left_Ysite + Left_Rule[1][2 * Left_Rirection + 1];
+  694   5                          Left_Xsite = Left_Xsite + Left_Rule[1][2 * Left_Rirection];
+  695   5                          if (ImageDeal[Left_Ysite].LeftBoundary_First == 0 )
+  696   5                              ImageDeal[Left_Ysite].LeftBoundary_First = Left_Xsite;
+  697   5                          ImageDeal[Left_Ysite].LeftBoundary = Left_Xsite;
+  698   5                          if (Left_Rirection == 0)
+  699   5                              Left_Rirection = 3;
+  700   5                          else
+  701   5                              Left_Rirection--;
+  702   5                      }
+  703   4                  }
+  704   3              }
+  705   2              /*********ÓÒ±ßÑ²Ïß*******/
+  706   2              if ((Pixel_Right_Ysite > Ysite) || Ysite == ImageStatus.OFFLineBoundary)
+  707   2              {
+  708   3                  /*¼ÆËãÇ°·½×ø±ê*/
+  709   3                  Pixel_Right_Ysite = Right_Ysite + Right_Rule[0][2 * Right_Rirection + 1];
+  710   3                  Pixel_Right_Xsite = Right_Xsite + Right_Rule[0][2 * Right_Rirection];
+  711   3      
+  712   3                  if (imageInput[Pixel_Right_Ysite][Pixel_Right_Xsite] == 0)//Ç°·½ÊÇºÚÉ«
+  713   3                  {
+  714   4                      //ÄæÊ±ÕëÐý×ª90
+  715   4                      if (Right_Rirection == 0)
+  716   4                          Right_Rirection = 3;
+  717   4                      else
+  718   4                          Right_Rirection--;
+  719   4                  }
+  720   3                  else//Ç°·½ÊÇ°×É«
+  721   3                  {
+  722   4                      /*¼ÆËãÓÒÇ°·½×ø±ê*/
+  723   4                      Pixel_Right_Ysite = Right_Ysite + Right_Rule[1][2 * Right_Rirection + 1];
+  724   4                      Pixel_Right_Xsite = Right_Xsite + Right_Rule[1][2 * Right_Rirection];
+  725   4      
+  726   4                      if (imageInput[Pixel_Right_Ysite][Pixel_Right_Xsite] == 0)//×óÇ°·½ÎªºÚÉ«
+  727   4                      {
+  728   5                          //·½Ïò²»±ä  Right_Rirection
+  729   5                          Right_Ysite = Right_Ysite + Right_Rule[0][2 * Right_Rirection + 1];
+  730   5                          Right_Xsite = Right_Xsite + Right_Rule[0][2 * Right_Rirection];
+  731   5                          if (ImageDeal[Right_Ysite].RightBoundary_First == 79 )
+  732   5                              ImageDeal[Right_Ysite].RightBoundary_First = Right_Xsite;
+  733   5                          ImageDeal[Right_Ysite].RightBoundary = Right_Xsite;
+  734   5                      }
+  735   4                      else//×óÇ°·½Îª°×É«
+  736   4                      {
+  737   5                          // ·½Ïò·¢Éú¸Ä±ä Right_Rirection  ÄæÊ±Õë90¶È
+  738   5                          Right_Ysite = Right_Ysite + Right_Rule[1][2 * Right_Rirection + 1];
+  739   5                          Right_Xsite = Right_Xsite + Right_Rule[1][2 * Right_Rirection];
+  740   5                          if (ImageDeal[Right_Ysite].RightBoundary_First == 79)
+  741   5                              ImageDeal[Right_Ysite].RightBoundary_First = Right_Xsite;
+  742   5                          ImageDeal[Right_Ysite].RightBoundary = Right_Xsite;
+  743   5                          if (Right_Rirection == 3)
+  744   5                              Right_Rirection = 0;
+  745   5                          else
+  746   5                              Right_Rirection++;
+  747   5                      }
+  748   4                  }
+C251 COMPILER V5.60.0,  camer                                                              16/04/26  14:49:03  PAGE 13  
+
+  749   3              }
+  750   2              if (abs(Pixel_Right_Xsite - Pixel_Left_Xsite) < 3)//Ysite<80ÊÇÎªÁË·ÅÔÚµ×²¿ÊÇ°ßÂíÏßÉ¨Ãè½áÊø  3 && 
+             -Ysite < 30
+  751   2              {
+  752   3                  ImageStatus.OFFLineBoundary = Ysite;
+  753   3                  break;
+  754   3              }
+  755   2          }
+  756   1      }
+*** WARNING C47 IN LINE 605 OF camer.c: 'Row': unreferenced parameter
+*** WARNING C47 IN LINE 605 OF camer.c: 'Col': unreferenced parameter
+  757          //-------------------------------------------------------------------------------------------------------
+             ---------------------------------------------------------
+  758          //  @name           Search_Border_OTSU
+  759          //  @brief          Í¨¹ýOTSU»ñÈ¡±ßÏß ºÍÐÅÏ¢
+  760          //  @param          imageInput[IMAGE_ROW][IMAGE_COL]        ´«ÈëµÄÍ¼ÏñÊý×é
+  761          //  @param          Row                                     Í¼ÏñµÄYsite
+  762          //  @param          Col                                     Í¼ÏñµÄXsite
+  763          //  @param          Bottonline                              µ×±ßÐÐÑ¡Ôñ
+  764          //  @return         ÎÞ
+  765          //-------------------------------------------------------------------------------------------------------
+             --------------------------------------
+  766          void Search_Border_OTSU(uint8 imageInput[LCDH][LCDW], uint8 Row, uint8 Col, uint8 Bottonline)
+  767          {
+  768   1          ImageStatus.WhiteLine_L = 0;
+  769   1          ImageStatus.WhiteLine_R = 0;
+  770   1          //ImageStatus.OFFLine = 1;
+  771   1          /*·âÉÏÏÂ±ß½ç´¦Àí*/
+  772   1          for ( Xsite = 0; Xsite < LCDW; Xsite++)
+  773   1          {
+  774   2              imageInput[0][Xsite] = 0;
+  775   2              imageInput[Bottonline + 1][Xsite] = 0;
+  776   2          }
+  777   1          /*·â×óÓÒ±ß½ç´¦Àí*/
+  778   1          for ( Ysite = 0; Ysite < LCDH; Ysite++)
+  779   1          {
+  780   2                  ImageDeal[Ysite].LeftBoundary_First = 0;
+  781   2                  ImageDeal[Ysite].RightBoundary_First = 79;
+  782   2      
+  783   2                  imageInput[Ysite][0] = 0;
+  784   2                  imageInput[Ysite][LCDW - 1] = 0;
+  785   2          }
+  786   1          /********»ñÈ¡µ×²¿±ßÏß*********/
+  787   1          Search_Bottom_Line_OTSU(imageInput, Row, Col, Bottonline);
+  788   1          /********»ñÈ¡×óÓÒ±ßÏß*********/
+  789   1          Search_Left_and_Right_Lines(imageInput, Row, Col, Bottonline);
+  790   1      
+  791   1          for (Ysite = Bottonline; Ysite > ImageStatus.OFFLineBoundary + 1; Ysite--)
+  792   1          {
+  793   2              if (ImageDeal[Ysite].LeftBoundary < 3)
+  794   2              {
+  795   3                  ImageStatus.WhiteLine_L++;
+  796   3              }
+  797   2              if (ImageDeal[Ysite].RightBoundary > LCDW - 3)
+  798   2              {
+  799   3                  ImageStatus.WhiteLine_R++;
+  800   3              }
+  801   2          }
+  802   1      }
+  803          //**************Ö±µÀ¼ÓËÙ¼ì²â*********************************************************
+  804          //***********************************************************************************
+  805          void Straightacc_Test(void)
+  806          {
+  807   1        int sum = 0;
+  808   1        for (Ysite = 55; Ysite > ImageStatus.OFFLine + 1; Ysite--) {
+  809   2          sum += (ImageDeal[Ysite].Center - ImageStatus.MiddleLine) *(ImageDeal[Ysite].Center - ImageStatus.Mid
+C251 COMPILER V5.60.0,  camer                                                              16/04/26  14:49:03  PAGE 14  
+
+             -dleLine);
+  810   2        }
+  811   1        variance_acc = (float)sum / (54 - ImageStatus.OFFLine);
+  812   1        if ( variance_acc < ImageStatus.variance_acc
+  813   1          && ImageStatus.OFFLine <= 7
+  814   1          && ImageStatus.Left_Line < 2
+  815   1          && ImageStatus.Right_Line < 2 )
+  816   1        {
+  817   2                zhidao=1;
+  818   2            ImageStatus.straight_acc = 1;
+  819   2        } else
+  820   1            ImageStatus.straight_acc = 0;
+  821   1      }
+  822          //********************ÆÂµÀ¼ì²â***************************************
+  823          //*********************************************************************
+  824          void Ramp_Test() 
+  825          {
+  826   1        int i = 0;
+  827   1        if (ImageStatus.OFFLine == 2 && ramptestflag==1) 
+  828   1        {
+  829   2          for (Ysite =2; Ysite < 7; Ysite++) 
+  830   2          {
+  831   3              if( ImageDeal[Ysite].Wide > 15
+  832   3               && ImageDeal[Ysite].IsLeftFind == 'T'
+  833   3               && ImageDeal[Ysite].IsRightFind == 'T'
+  834   3               && ImageDeal[Ysite].LeftBorder < 40
+  835   3               && ImageDeal[Ysite].RightBorder > 40)
+  836   3               {
+  837   4                    if((++i >= 4)&&(dl1b_distance_mm<400))  // ¼Ó1Í¬Ê±ÅÐ¶Ï£¬Âú×ãÖ±½Ó½øÈë
+  838   4                   {
+  839   5                     ImageStatus.Road_type = Ramp;
+  840   5                     rampnum++;
+  841   5                     ramptestflag = 0;
+  842   5                     break;
+  843   5                   }
+  844   4                }
+  845   3           }
+  846   2        }
+  847   1      }
+  848          //**************°ßÂíÏß¼ì²â*********************************
+  849          uint8 banmaxian(void)
+  850          {
+  851   1          uint8 row, j;
+  852   1          uint8 black_len;
+  853   1          uint8 short_black_cnt;
+  854   1          // Ö»ÔÚÔÊÐí¼ì²â½×¶ÎÖ´ÐÐ
+  855   1          if(banmaxain_flag != 1)
+  856   1              return 0;
+  857   1          for(row = 50; row <= 57; row++)
+  858   1          {
+  859   2              if(ImageDeal[row].Wide < 25)
+  860   2                  continue;
+  861   2              black_len = 0;
+  862   2              short_black_cnt = 0;
+  863   2              for(j = 20; j < 60; j++)
+  864   2              {
+  865   3                  if(Pixle[row][j] == 0)
+  866   3                  {
+  867   4                      black_len++;
+  868   4                  }
+  869   3                  else
+  870   3                  {
+  871   4                      if(black_len >= 2 && black_len <= 7)
+  872   4                      {
+  873   5                          short_black_cnt++;
+  874   5                      }
+C251 COMPILER V5.60.0,  camer                                                              16/04/26  14:49:03  PAGE 15  
+
+  875   4                      black_len = 0;
+  876   4                  }
+  877   3              }
+  878   2              if(short_black_cnt >= 4)
+  879   2              {
+  880   3                  banmaxain_flag = 2;   // ½øÈëÍ£³µ×´Ì¬
+  881   3                              ImageStatus.Road_type = Banmaxian;
+  882   3                              Stop_car_Flag=1;
+  883   3                              
+  884   3                  return 1;
+  885   3              }
+  886   2          }
+  887   1          return 0;
+  888   1      }
+  889          //*******************Ê®×Ö¼ì²â*************************************
+  890          //***************************************************************
+  891          void Cross_Test2()
+  892          {
+  893   1          int leftlowlen=0;
+  894   1          int leftmiddlen=0;
+  895   1          int lefthighlen=0;
+  896   1          int rightlowlen=0;
+  897   1          int rightmiddlen=0;
+  898   1          int righthighlen=0;
+  899   1              //ÕÒ×ó±ßÊ®×ÖÌØÕ÷
+  900   1          for (Ysite = 54; Ysite > ImageStatus.OFFLine+2; Ysite--)
+  901   1              {
+  902   2              //Ê®×Öµ×±ßµÄÓÐ±ß
+  903   2              if(ImageDeal[Ysite].IsLeftFind=='T'&&ImageDeal[Ysite-1].IsLeftFind=='T'&&leftlowlen==0)
+  904   2                      {
+  905   3                  while(ImageDeal[Ysite].IsLeftFind=='T')
+  906   3                              {
+  907   4                      leftlowlen++;
+  908   4                      Ysite--;
+  909   4                      if(ImageDeal[Ysite].LeftBorder<ImageDeal[Ysite+5].LeftBorder-2)
+  910   4                                      {
+  911   5                          leftlowlen=1;
+  912   5                          break;
+  913   5                      }
+  914   4                  }
+  915   3              }
+  916   2              //Ê®×ÖÖÐ¼äµÄ¶ª±ß
+  917   2              if(ImageDeal[Ysite].IsLeftFind=='W'&&ImageDeal[Ysite-1].IsLeftFind=='W'&&leftmiddlen==0){
+  918   3                  while(ImageDeal[Ysite].IsLeftFind=='W'){
+  919   4                      leftmiddlen++;
+  920   4                      Ysite--;
+  921   4                  }
+  922   3              }
+  923   2              //Ê®×ÖÉÏ±ßµÄÓÐ±ß
+  924   2              if(ImageDeal[Ysite].IsRightFind=='T'&&ImageDeal[Ysite-1].IsRightFind=='T'&&lefthighlen==0){
+  925   3                  while(ImageDeal[Ysite].IsRightFind=='T'){
+  926   4                      lefthighlen++;
+  927   4                      Ysite--;
+  928   4                  }
+  929   3              }
+  930   2          }
+  931   1              //ÕÒÓÒ±ßÊ®×ÖÌØÕ÷
+  932   1          for (Ysite = 54; Ysite > ImageStatus.OFFLine+2; Ysite--) {
+  933   2              //Ê®×Öµ×±ßµÄÓÐ±ß
+  934   2              if(ImageDeal[Ysite].IsRightFind=='T'&&ImageDeal[Ysite-1].IsRightFind=='T'&&rightlowlen==0){
+  935   3                  while(ImageDeal[Ysite].IsRightFind=='T'){
+  936   4                      rightlowlen++;
+  937   4                      Ysite--;
+  938   4                      if(ImageDeal[Ysite].RightBorder>ImageDeal[Ysite+5].RightBorder+2){
+  939   5                          rightlowlen=1;
+  940   5                          break;
+C251 COMPILER V5.60.0,  camer                                                              16/04/26  14:49:03  PAGE 16  
+
+  941   5                      }
+  942   4                  }
+  943   3              }
+  944   2              //Ê®×Öµ×±ßµÄ¶ª±ß
+  945   2              if(ImageDeal[Ysite].IsRightFind=='W'&&ImageDeal[Ysite-1].IsRightFind=='W'&&rightmiddlen==0){
+  946   3                  while(ImageDeal[Ysite].IsRightFind=='W'){
+  947   4                      rightmiddlen++;
+  948   4                      Ysite--;
+  949   4                  }
+  950   3              }
+  951   2              //Ê®×ÖÉÏ±ßµÄÓÐ±ß
+  952   2              if(ImageDeal[Ysite].IsRightFind=='T'&&ImageDeal[Ysite-1].IsRightFind=='T'&&righthighlen==0){
+  953   3                  while(ImageDeal[Ysite].IsRightFind=='T'){
+  954   4                      righthighlen++;
+  955   4                      Ysite--;
+  956   4                  }
+  957   3              }
+  958   2          }
+  959   1          if( leftlowlen > 5 &&leftmiddlen > 5
+  960   1                &&lefthighlen>4
+  961   1                &&rightlowlen>5
+  962   1                &&rightmiddlen>5
+  963   1                &&righthighlen>4
+  964   1                )
+  965   1              {ImageStatus.Road_type=Cross_ture;
+  966   2                       banmaxain_flag=1;
+  967   2                      }
+  968   1      }
+  969          /*****************Ö±ÏßÅÐ¶Ï******************/
+  970          //**********************************************************************************
+  971          float Straight_Judge(uint8 dir, uint8 start, uint8 end)     //·µ»Ø½á¹ûÐ¡ÓÚ1¼´ÎªÖ±Ïß
+  972          {
+  973   1          int i;
+  974   1          float S = 0, Sum = 0, Err = 0, k = 0;
+  975   1          switch (dir)
+  976   1          {
+  977   2          case 1:k = (float)(ImageDeal[start].LeftBorder - ImageDeal[end].LeftBorder) / (start - end);
+  978   2              for (i = 0; i < end - start; i++)
+  979   2              {
+  980   3                  Err = (ImageDeal[start].LeftBorder + k * i - ImageDeal[i + start].LeftBorder) * (ImageDeal[st
+             -art].LeftBorder + k * i - ImageDeal[i + start].LeftBorder);
+  981   3                  Sum += Err;
+  982   3              }
+  983   2              S = Sum / (end - start);
+  984   2              break;
+  985   2          case 2:k = (float)(ImageDeal[start].RightBorder - ImageDeal[end].RightBorder) / (start - end);
+  986   2              for (i = 0; i < end - start; i++)
+  987   2              {
+  988   3                  Err = (ImageDeal[start].RightBorder + k * i - ImageDeal[i + start].RightBorder) * (ImageDeal[
+             -start].RightBorder + k * i - ImageDeal[i + start].RightBorder);
+  989   3                  Sum += Err;
+  990   3              }
+  991   2              S = Sum / (end - start);
+  992   2              break;
+  993   2          }
+  994   1          return S;
+  995   1      }
+  996          //--------------------------------------------------------------
+  997          //  @name           Element_Judgment_Left_Rings()
+  998          //  @brief          Õû¸öÍ¼ÏñÅÐ¶ÏµÄ×Óº¯Êý£¬ÓÃÀ´ÅÐ¶Ï×óÔ²»·ÀàÐÍ.
+  999          //  @parameter      void
+ 1000          //  @time
+ 1001          //  @Author         MRCHEN
+ 1002          //  Sample usage:   Element_Judgment_Left_Rings();
+ 1003          //--------------------------------------------------------------
+ 1004          void Element_Judgment_Left_Rings()
+C251 COMPILER V5.60.0,  camer                                                              16/04/26  14:49:03  PAGE 17  
+
+ 1005          {
+ 1006   1               int ring_ysite;
+ 1007   1          if (
+ 1008   1                    ImageStatus.Right_Line > 7
+ 1009   1                  ||ImageStatus.Left_Line < 13 // 13
+ 1010   1                  ||ImageStatus.OFFLine > 10
+ 1011   1                  //||variance_acc>50
+ 1012   1                  || ImageStatus.WhiteLine>15
+ 1013   1                  || ImageDeal[52].IsLeftFind == 'W'
+ 1014   1                  || ImageDeal[53].IsLeftFind == 'W'
+ 1015   1                  || ImageDeal[54].IsLeftFind == 'W'
+ 1016   1                  || ImageDeal[55].IsLeftFind == 'W'
+ 1017   1                  || ImageDeal[56].IsLeftFind == 'W'
+ 1018   1                  || ImageDeal[57].IsLeftFind == 'W'
+ 1019   1                  || ImageDeal[58].IsLeftFind == 'W'
+ 1020   1                      || Straight_Judge(2, 25, 45) > 50
+ 1021   1              )
+ 1022   1                  return;
+ 1023   1          ring_ysite = 25;
+ 1024   1          Left_RingsFlag_Point1_Ysite = 0;
+ 1025   1          Left_RingsFlag_Point2_Ysite = 0;
+ 1026   1          for (Ysite = 58; Ysite > ring_ysite; Ysite--)
+ 1027   1          {
+ 1028   2              if (ImageDeal[Ysite].LeftBoundary_First - ImageDeal[Ysite - 1].LeftBoundary_First > 4)
+ 1029   2              {
+ 1030   3                  Left_RingsFlag_Point1_Ysite = Ysite;
+ 1031   3                  break;
+ 1032   3              }
+ 1033   2          }
+ 1034   1          for (Ysite = 58; Ysite > ring_ysite; Ysite--)
+ 1035   1          {
+ 1036   2              if (ImageDeal[Ysite + 1].LeftBoundary - ImageDeal[Ysite].LeftBoundary > 4)
+ 1037   2              {
+ 1038   3                  Left_RingsFlag_Point2_Ysite = Ysite;
+ 1039   3                  break;
+ 1040   3              }
+ 1041   2          }
+ 1042   1          for ( Ysite = Left_RingsFlag_Point1_Ysite; Ysite > ImageStatus.OFFLine; Ysite--)
+ 1043   1          {
+ 1044   2              if (   ImageDeal[Ysite + 6].LeftBorder < ImageDeal[Ysite+3].LeftBorder
+ 1045   2                  && ImageDeal[Ysite + 5].LeftBorder < ImageDeal[Ysite+3].LeftBorder
+ 1046   2                  && ImageDeal[Ysite + 3].LeftBorder > ImageDeal[Ysite + 2].LeftBorder
+ 1047   2                  && ImageDeal[Ysite + 3].LeftBorder > ImageDeal[Ysite + 1].LeftBorder
+ 1048   2                  )
+ 1049   2              {
+ 1050   3                  Ring_Help_Flag = 1;
+ 1051   3                  break;
+ 1052   3              }
+ 1053   2          }
+ 1054   1          if(Left_RingsFlag_Point2_Ysite > Left_RingsFlag_Point1_Ysite+3 && Ring_Help_Flag == 0 )
+ 1055   1          {
+ 1056   2              if(ImageStatus.Left_Line > 13)
+ 1057   2                  Ring_Help_Flag = 1;
+ 1058   2          }
+ 1059   1          if (Left_RingsFlag_Point2_Ysite > Left_RingsFlag_Point1_Ysite+3 && Ring_Help_Flag == 1 && ImageFlag.i
+             -mage_element_rings_flag ==0)
+ 1060   1          {
+ 1061   2      
+ 1062   2              ImageFlag.image_element_rings = 1;
+ 1063   2              ImageFlag.image_element_rings_flag = 1;
+ 1064   2              ImageFlag.ring_big_small=1;
+ 1065   2              ImageStatus.Road_type = LeftCirque;
+ 1066   2          }
+ 1067   1          Ring_Help_Flag = 0;
+ 1068   1      }
+ 1069          //*****************×óÔ²»·´¦Àíº¯Êý*****************************************
+C251 COMPILER V5.60.0,  camer                                                              16/04/26  14:49:03  PAGE 18  
+
+ 1070          //**************************************************************************
+ 1071          //****************************************************************************
+ 1072          void Element_Handle_Left_Rings()
+ 1073          {
+ 1074   1          /***************************************ÅÐ¶Ï**************************************/
+ 1075   1          int num = 0;
+ 1076   1              int  flag_Xsite_1=0;
+ 1077   1          int flag_Ysite_1=0;
+ 1078   1          float Slope_Rings=0;
+ 1079   1          for (Ysite = 55; Ysite > 30; Ysite--)
+ 1080   1          {
+ 1081   2              if(ImageDeal[Ysite].IsLeftFind == 'W')
+ 1082   2                  num++;
+ 1083   2              if(    ImageDeal[Ysite+3].IsLeftFind == 'W' && ImageDeal[Ysite+2].IsLeftFind == 'W'
+ 1084   2                  && ImageDeal[Ysite+1].IsLeftFind == 'W' && ImageDeal[Ysite].IsLeftFind == 'T')
+ 1085   2                  break;
+ 1086   2          }
+ 1087   1      
+ 1088   1          //×¼±¸½ø»·
+ 1089   1          if (ImageFlag.image_element_rings_flag == 1 && num>10)
+ 1090   1          {
+ 1091   2              ImageFlag.image_element_rings_flag = 2;
+ 1092   2          }
+ 1093   1          if (ImageFlag.image_element_rings_flag == 2 && num<8)
+ 1094   1          {
+ 1095   2      
+ 1096   2              ImageFlag.image_element_rings_flag = 5;
+ 1097   2          }
+ 1098   1              //½ø»·
+ 1099   1          if(ImageFlag.image_element_rings_flag == 5 && /*num>15)*/ImageStatus.Right_Line>15)
+ 1100   1          {
+ 1101   2              ImageFlag.image_element_rings_flag = 6;
+ 1102   2          }
+ 1103   1              //½ø»·Ð¡Ô²»·
+ 1104   1          if(ImageFlag.image_element_rings_flag == 6 && ImageStatus.Right_Line<3)
+ 1105   1          {
+ 1106   2              ImageFlag.image_element_rings_flag = 7;
+ 1107   2          }
+ 1108   1              //»·ÄÚ ´óÔ²»·ÅÐ¶Ï
+ 1109   1          if (ImageFlag.ring_big_small == 1 && ImageFlag.image_element_rings_flag == 7)
+ 1110   1          {
+ 1111   2              Point_Ysite = 0;
+ 1112   2              Point_Xsite = 0;
+ 1113   2              for ( Ysite = 50; Ysite > ImageStatus.OFFLine + 3; Ysite--)
+ 1114   2              {
+ 1115   3                  if (       ImageDeal[Ysite].RightBorder <= ImageDeal[Ysite + 2].RightBorder
+ 1116   3                          && ImageDeal[Ysite].RightBorder <= ImageDeal[Ysite - 2].RightBorder
+ 1117   3                          && ImageDeal[Ysite].RightBorder <= ImageDeal[Ysite + 1].RightBorder
+ 1118   3                          && ImageDeal[Ysite].RightBorder <= ImageDeal[Ysite - 1].RightBorder
+ 1119   3                          && ImageDeal[Ysite].RightBorder <= ImageDeal[Ysite + 4].RightBorder
+ 1120   3                          && ImageDeal[Ysite].RightBorder <= ImageDeal[Ysite - 4].RightBorder
+ 1121   3                     )
+ 1122   3                  {
+ 1123   4                      Point_Xsite = ImageDeal[Ysite].RightBorder;
+ 1124   4                      Point_Ysite = Ysite;
+ 1125   4                      break;
+ 1126   4                  }
+ 1127   3              }
+ 1128   2              if (Point_Ysite > 24)
+ 1129   2              {
+ 1130   3                  ImageFlag.image_element_rings_flag = 8;
+ 1131   3              }
+ 1132   2          }
+ 1133   1          //³ö»·ºó
+ 1134   1              if (ImageFlag.image_element_rings_flag == 8)
+ 1135   1              {
+C251 COMPILER V5.60.0,  camer                                                              16/04/26  14:49:03  PAGE 19  
+
+ 1136   2                   if (
+ 1137   2                       ImageStatus.Right_Line < 9
+ 1138   2                       && ImageStatus.OFFLine < 10)    //ÓÒ±ßÎªÖ±ÏßÇÒ½ØÖ¹ÐÐ£¨Ç°Õ°Öµ£©ºÜÐ¡
+ 1139   2                     {ImageFlag.image_element_rings_flag = 9;
+ 1140   3                     }
+ 1141   2              }
+ 1142   1      
+ 1143   1              //½áÊøÔ²»·½ø³Ì
+ 1144   1              if (ImageFlag.image_element_rings_flag == 9)
+ 1145   1              {
+ 1146   2                  int num=0;
+ 1147   2                  for (Ysite = 40; Ysite > 10; Ysite--)
+ 1148   2                  {
+ 1149   3                      if(ImageDeal[Ysite].IsLeftFind == 'W' )
+ 1150   3                          num++;
+ 1151   3                  }
+ 1152   2                  if(num < 5)
+ 1153   2                  {
+ 1154   3                      ImageStatus.Road_type = 0;   //³ö»·´¦ÀíÍêµÀÂ·ÀàÐÍÇå0
+ 1155   3                      ImageFlag.image_element_rings_flag = 0;
+ 1156   3                      ImageFlag.image_element_rings = 0;
+ 1157   3                      ImageFlag.ring_big_small = 0;
+ 1158   3                      ImageStatus.Road_type = Normol;
+ 1159   3                  }
+ 1160   2          }
+ 1161   1          /***************************************´¦Àí**************************************/
+ 1162   1              //×¼±¸½ø»·  °ë¿í´¦Àí
+ 1163   1          if (   ImageFlag.image_element_rings_flag == 1
+ 1164   1              || ImageFlag.image_element_rings_flag == 2
+ 1165   1              || ImageFlag.image_element_rings_flag == 3
+ 1166   1              || ImageFlag.image_element_rings_flag == 4)
+ 1167   1          {
+ 1168   2              for ( Ysite = 57; Ysite > ImageStatus.OFFLine; Ysite--)
+ 1169   2              {
+ 1170   3                  ImageDeal[Ysite].Center = ImageDeal[Ysite].RightBorder - Half_Road_Wide[Ysite]-5;
+ 1171   3              }
+ 1172   2          }
+ 1173   1              //½ø»·  ²¹Ïß
+ 1174   1          if  ( ImageFlag.image_element_rings_flag == 5
+ 1175   1              ||ImageFlag.image_element_rings_flag == 6
+ 1176   1              )
+ 1177   1          {
+ 1178   2              flag_Xsite_1=0;
+ 1179   2              flag_Ysite_1=0;
+ 1180   2              Slope_Rings=0;
+ 1181   2              for(Ysite=55;Ysite>ImageStatus.OFFLine;Ysite--)//ÏÂÃæ»¡µã
+ 1182   2              {
+ 1183   3                  for(Xsite=ImageDeal[Ysite].LeftBorder + 1;Xsite<ImageDeal[Ysite].RightBorder - 1;Xsite++)
+ 1184   3                  {
+ 1185   4                      if(  Pixle[Ysite][Xsite] == 1 && Pixle[Ysite][Xsite + 1] == 0)
+ 1186   4                       {
+ 1187   5                         flag_Ysite_1 = Ysite;
+ 1188   5                         flag_Xsite_1 = Xsite;
+ 1189   5                         Slope_Rings=(float)(79-flag_Xsite_1)/(float)(59-flag_Ysite_1);
+ 1190   5                         break;
+ 1191   5                       }
+ 1192   4                  }
+ 1193   3                  if(flag_Ysite_1 != 0)
+ 1194   3                  {
+ 1195   4                      break;
+ 1196   4                  }
+ 1197   3              }
+ 1198   2              if(flag_Ysite_1 == 0)
+ 1199   2              {
+ 1200   3                  for(Ysite=ImageStatus.OFFLine+1;Ysite<30;Ysite++)
+ 1201   3                  {
+C251 COMPILER V5.60.0,  camer                                                              16/04/26  14:49:03  PAGE 20  
+
+ 1202   4                      if(ImageDeal[Ysite].IsLeftFind=='T'&&ImageDeal[Ysite+1].IsLeftFind=='T'&&ImageDeal[Ysite+
+             -2].IsLeftFind=='W'
+ 1203   4                          &&abs(ImageDeal[Ysite].LeftBorder-ImageDeal[Ysite+2].LeftBorder)>10
+ 1204   4                        )
+ 1205   4                      {
+ 1206   5                          flag_Ysite_1=Ysite;
+ 1207   5                          flag_Xsite_1=ImageDeal[flag_Ysite_1].LeftBorder;
+ 1208   5                          ImageStatus.OFFLine=Ysite;
+ 1209   5                          Slope_Rings=(float)(79-flag_Xsite_1)/(float)(59-flag_Ysite_1);
+ 1210   5                          break;
+ 1211   5                      }
+ 1212   4                  }
+ 1213   3              }
+ 1214   2              //²¹Ïß
+ 1215   2              if(flag_Ysite_1 != 0)
+ 1216   2              {
+ 1217   3                  for(Ysite=flag_Ysite_1;Ysite<60;Ysite++)
+ 1218   3                  {
+ 1219   4                      ImageDeal[Ysite].RightBorder=flag_Xsite_1+Slope_Rings*(Ysite-flag_Ysite_1);
+ 1220   4                      //if(ImageFlag.ring_big_small==1)//´óÔ²»·²»¼õ°ë¿í
+ 1221   4                          ImageDeal[Ysite].Center = ((ImageDeal[Ysite].RightBorder + ImageDeal[Ysite].LeftBorde
+             -r)/2);
+ 1222   4                      //else//Ð¡Ô²»·¼õ°ë¿í
+ 1223   4                      //    ImageDeal[Ysite].Center = ImageDeal[Ysite].RightBorder - Half_Bend_Wide[Ysite];
+ 1224   4                      if(ImageDeal[Ysite].Center<4)
+ 1225   4                          ImageDeal[Ysite].Center = 4;
+ 1226   4                  }
+ 1227   3                  ImageDeal[flag_Ysite_1].RightBorder=flag_Xsite_1;
+ 1228   3                  for(Ysite=flag_Ysite_1-1;Ysite>10;Ysite--) //AµãÉÏ·½½øÐÐÉ¨Ïß
+ 1229   3                  {
+ 1230   4                      for(Xsite=ImageDeal[Ysite+1].RightBorder-10;Xsite<ImageDeal[Ysite+1].RightBorder+2;Xsite+
+             -+)
+ 1231   4                      {
+ 1232   5                          if(Pixle[Ysite][Xsite]==1 && Pixle[Ysite][Xsite+1]==0)
+ 1233   5                          {
+ 1234   6                              ImageDeal[Ysite].RightBorder=Xsite;
+ 1235   6                              //if(ImageFlag.ring_big_small==1)//´óÔ²»·²»¼õ°ë¿í
+ 1236   6                                  ImageDeal[Ysite].Center = ((ImageDeal[Ysite].RightBorder + ImageDeal[Ysite].L
+             -eftBorder)/2);
+ 1237   6                              //else//Ð¡Ô²»·¼õ°ë¿í
+ 1238   6                              //    ImageDeal[Ysite].Center = ImageDeal[Ysite].RightBorder - Half_Bend_Wide[Ysi
+             -te];
+ 1239   6                              if(ImageDeal[Ysite].Center<4)
+ 1240   6                                  ImageDeal[Ysite].Center = 4;
+ 1241   6                              ImageDeal[Ysite].Wide=ImageDeal[Ysite].RightBorder-ImageDeal[Ysite].LeftBorder;
+ 1242   6                              break;
+ 1243   6                          }
+ 1244   5                      }
+ 1245   4      
+ 1246   4                      if(ImageDeal[Ysite].Wide>8 &&ImageDeal[Ysite].RightBorder< ImageDeal[Ysite+2].RightBorder
+             -)
+ 1247   4                      {
+ 1248   5                          continue;
+ 1249   5                      }
+ 1250   4                      else
+ 1251   4                      {
+ 1252   5                          ImageStatus.OFFLine=Ysite+2;
+ 1253   5                          break;
+ 1254   5                      }
+ 1255   4                  }
+ 1256   3              }
+ 1257   2          }
+ 1258   1              //»·ÄÚ Ð¡»·ÍäµÀ¼õ°ë¿í ´ó»·²»¼õ
+ 1259   1          if (ImageFlag.image_element_rings_flag == 7)
+ 1260   1          {
+ 1261   2          }
+C251 COMPILER V5.60.0,  camer                                                              16/04/26  14:49:03  PAGE 21  
+
+ 1262   1              //´óÔ²»·³ö»· ²¹Ïß
+ 1263   1          if (ImageFlag.image_element_rings_flag == 8 && ImageFlag.ring_big_small == 1)    //´óÔ²»·
+ 1264   1          {
+ 1265   2              Repair_Point_Xsite = 20;
+ 1266   2              Repair_Point_Ysite = 0;
+ 1267   2              for (Ysite = 40; Ysite > 5; Ysite--)
+ 1268   2              {
+ 1269   3                  if (Pixle[Ysite][28] == 1 && Pixle[Ysite-1][28] == 0)//28
+ 1270   3                  {
+ 1271   4                      Repair_Point_Xsite = 28;
+ 1272   4                      Repair_Point_Ysite = Ysite-1;
+ 1273   4                      ImageStatus.OFFLine = Ysite + 1;  //½ØÖ¹ÐÐÖØÐÂ¹æ»®
+ 1274   4                      break;
+ 1275   4                  }
+ 1276   3              }
+ 1277   2              for ( Ysite = 57; Ysite > Repair_Point_Ysite-3; Ysite--)         //²¹Ïß
+ 1278   2              {
+ 1279   3                  ImageDeal[Ysite].RightBorder = (ImageDeal[58].RightBorder - Repair_Point_Xsite) * (Ysite - 58
+             -) / (58 - Repair_Point_Ysite)  + ImageDeal[58].RightBorder;
+ 1280   3                  ImageDeal[Ysite].Center = ((ImageDeal[Ysite].RightBorder + ImageDeal[Ysite].LeftBorder) / 2);
+ 1281   3              }
+ 1282   2          }
+ 1283   1              //ÒÑ³ö»· °ë¿í´¦Àí
+ 1284   1          if (ImageFlag.image_element_rings_flag == 9 || ImageFlag.image_element_rings_flag == 10)
+ 1285   1          {
+ 1286   2              for ( Ysite = 59; Ysite > ImageStatus.OFFLine; Ysite--)
+ 1287   2              {
+ 1288   3                  ImageDeal[Ysite].Center = ImageDeal[Ysite].RightBorder - Half_Road_Wide[Ysite];
+ 1289   3              }
+ 1290   2          }
+ 1291   1      }
+ 1292          //--------------------------------------------------------------
+ 1293          //  @name           Element_Judgment_Right_Rings()
+ 1294          //  @brief          Õû¸öÍ¼ÏñÅÐ¶ÏµÄ×Óº¯Êý£¬ÓÃÀ´ÅÐ¶ÏÓÒÔ²»·ÀàÐÍ.
+ 1295          //  @parameter      void
+ 1296          //  @time
+ 1297          //  @Author         MRCHEN
+ 1298          //  Sample usage:   Element_Judgment_Right_Rings();
+ 1299          //--------------------------------------------------------------
+ 1300          void Element_Judgment_Right_Rings()
+ 1301          {
+ 1302   1                  int ring_ysite;
+ 1303   1          if (   ImageStatus.Left_Line > 7
+ 1304   1              || ImageStatus.Right_Line < 13 //13
+ 1305   1              || ImageStatus.OFFLine > 10
+ 1306   1             || Straight_Judge(1, 25, 45) > 50
+ 1307   1              || ImageStatus.WhiteLine>15
+ 1308   1              || ImageDeal[52].IsRightFind == 'W'
+ 1309   1              || ImageDeal[53].IsRightFind == 'W'
+ 1310   1              || ImageDeal[54].IsRightFind == 'W'
+ 1311   1              || ImageDeal[55].IsRightFind == 'W'
+ 1312   1              || ImageDeal[56].IsRightFind == 'W'
+ 1313   1              || ImageDeal[57].IsRightFind == 'W'
+ 1314   1              || ImageDeal[58].IsRightFind == 'W'
+ 1315   1              )
+ 1316   1              {return;}
+ 1317   1           ring_ysite = 25;
+ 1318   1          Right_RingsFlag_Point1_Ysite = 0;
+ 1319   1          Right_RingsFlag_Point2_Ysite = 0;
+ 1320   1          for ( Ysite = 58; Ysite > ring_ysite; Ysite--)
+ 1321   1          {
+ 1322   2              if (ImageDeal[Ysite - 1].RightBoundary_First - ImageDeal[Ysite].RightBoundary_First > 4)
+ 1323   2              {
+ 1324   3                  Right_RingsFlag_Point1_Ysite = Ysite;
+ 1325   3                  break;
+ 1326   3              }
+C251 COMPILER V5.60.0,  camer                                                              16/04/26  14:49:03  PAGE 22  
+
+ 1327   2          }
+ 1328   1          for (Ysite = 58; Ysite > ring_ysite; Ysite--)
+ 1329   1          {
+ 1330   2              if (ImageDeal[Ysite].RightBoundary - ImageDeal[Ysite + 1].RightBoundary > 4)
+ 1331   2              {
+ 1332   3                  Right_RingsFlag_Point2_Ysite = Ysite;
+ 1333   3                  break;
+ 1334   3              }
+ 1335   2          }
+ 1336   1          for( Ysite = Right_RingsFlag_Point1_Ysite; Ysite > 10; Ysite--)
+ 1337   1          {
+ 1338   2              if (   ImageDeal[Ysite + 6].RightBorder > ImageDeal[Ysite + 3].RightBorder
+ 1339   2                  && ImageDeal[Ysite + 5].RightBorder > ImageDeal[Ysite + 3].RightBorder
+ 1340   2                  && ImageDeal[Ysite + 3].RightBorder < ImageDeal[Ysite + 2].RightBorder
+ 1341   2                  && ImageDeal[Ysite + 3].RightBorder < ImageDeal[Ysite + 1].RightBorder
+ 1342   2                 )
+ 1343   2              {
+ 1344   3                  Ring_Help_Flag = 1;
+ 1345   3                  break;
+ 1346   3              }
+ 1347   2          }
+ 1348   1          if(Right_RingsFlag_Point2_Ysite > Right_RingsFlag_Point1_Ysite+3 && Ring_Help_Flag == 0)
+ 1349   1          {
+ 1350   2              if(ImageStatus.Right_Line>7)
+ 1351   2                  Ring_Help_Flag = 1;
+ 1352   2          }
+ 1353   1          if (Right_RingsFlag_Point2_Ysite > Right_RingsFlag_Point1_Ysite+3 && Ring_Help_Flag == 1 && ImageFlag
+             -.image_element_rings_flag == 0)
+ 1354   1          {
+ 1355   2      
+ 1356   2              ImageFlag.image_element_rings = 2;
+ 1357   2              ImageFlag.image_element_rings_flag = 1;
+ 1358   2              ImageFlag.ring_big_small=1;     //´óÔ²»·
+ 1359   2              ImageStatus.Road_type = RightCirque;
+ 1360   2      //        gpio_set_level(Beep, 1);
+ 1361   2          }
+ 1362   1          Ring_Help_Flag = 0;
+ 1363   1      }
+ 1364          
+ 1365          //--------------------------------------------------------------
+ 1366          //  @name           Element_Handle_Right_Rings()
+ 1367          //  @brief          Õû¸öÍ¼Ïñ´¦ÀíµÄ×Óº¯Êý£¬ÓÃÀ´´¦ÀíÓÒÔ²»·ÀàÐÍ.
+ 1368          //  @parameter      void
+ 1369          //  @time
+ 1370          //  @Author         MRCHEN
+ 1371          //  Sample usage:   Element_Handle_Right_Rings();
+ 1372          //-------------------------------------------------------------
+ 1373          void Element_Handle_Right_Rings()
+ 1374          {
+ 1375   1          /****************ÅÐ¶Ï*****************/
+ 1376   1          int num =0 ;
+ 1377   1                      int flag_Xsite_1;
+ 1378   1              int  flag_Ysite_1;
+ 1379   1              float Slope_Right_Rings;
+ 1380   1          for (Ysite = 55; Ysite > 30; Ysite--)
+ 1381   1          {
+ 1382   2              if(ImageDeal[Ysite].IsRightFind == 'W')
+ 1383   2              {
+ 1384   3                  num++;
+ 1385   3              }
+ 1386   2              if(    ImageDeal[Ysite+3].IsRightFind == 'W' && ImageDeal[Ysite+2].IsRightFind == 'W'
+ 1387   2                  && ImageDeal[Ysite+1].IsRightFind == 'W' && ImageDeal[Ysite].IsRightFind == 'T' )
+ 1388   2                  break;
+ 1389   2          }
+ 1390   1              //×¼±¸½ø»·
+ 1391   1          if (ImageFlag.image_element_rings_flag == 1 && num>10)
+C251 COMPILER V5.60.0,  camer                                                              16/04/26  14:49:03  PAGE 23  
+
+ 1392   1          {
+ 1393   2              ImageFlag.image_element_rings_flag = 2;
+ 1394   2          }
+ 1395   1          if (ImageFlag.image_element_rings_flag == 2 && num<8)
+ 1396   1          {
+ 1397   2              ImageFlag.image_element_rings_flag = 5;
+ 1398   2          }
+ 1399   1              //½ø»·
+ 1400   1          if(ImageFlag.image_element_rings_flag == 5 && ImageStatus.Left_Line>15)
+ 1401   1          {
+ 1402   2              ImageFlag.image_element_rings_flag = 6;
+ 1403   2             // ImageStatus.Road_type = RightCirque;
+ 1404   2          }
+ 1405   1              //½ø»·Ð¡Ô²»·
+ 1406   1          if(ImageFlag.image_element_rings_flag == 6 && ImageStatus.Left_Line<4)
+ 1407   1          {
+ 1408   2              ImageFlag.image_element_rings_flag = 7;
+ 1409   2              //Stop=1;
+ 1410   2          }
+ 1411   1          if (ImageFlag.image_element_rings_flag == 7)
+ 1412   1          {
+ 1413   2              Point_Xsite = 0;
+ 1414   2              Point_Ysite = 0;
+ 1415   2              for (Ysite = 45; Ysite > ImageStatus.OFFLine+3; Ysite--)
+ 1416   2              {
+ 1417   3                  if (    ImageDeal[Ysite].LeftBorder >= ImageDeal[Ysite + 2].LeftBorder
+ 1418   3                       && ImageDeal[Ysite].LeftBorder >= ImageDeal[Ysite - 2].LeftBorder
+ 1419   3                       && ImageDeal[Ysite].LeftBorder >= ImageDeal[Ysite + 1].LeftBorder
+ 1420   3                       && ImageDeal[Ysite].LeftBorder >= ImageDeal[Ysite - 1].LeftBorder
+ 1421   3                       && ImageDeal[Ysite].LeftBorder >= ImageDeal[Ysite + 4].LeftBorder
+ 1422   3                       && ImageDeal[Ysite].LeftBorder >= ImageDeal[Ysite - 4].LeftBorder
+ 1423   3                      )
+ 1424   3      
+ 1425   3                  {
+ 1426   4                              Point_Xsite = ImageDeal[Ysite].LeftBorder;
+ 1427   4                              Point_Ysite = Ysite;
+ 1428   4                              break;
+ 1429   4                  }
+ 1430   3              }
+ 1431   2              if (Point_Ysite > 22)
+ 1432   2              {
+ 1433   3                  ImageFlag.image_element_rings_flag = 8;
+ 1434   3              }
+ 1435   2          }
+ 1436   1          if (ImageFlag.image_element_rings_flag == 8)
+ 1437   1          {
+ 1438   2               if (   Straight_Judge(1, ImageStatus.OFFLine+10, 45) < 1
+ 1439   2                   && ImageStatus.Left_Line < 9
+ 1440   2                   && ImageStatus.OFFLine < 20)    //ÓÒ±ßÎªÖ±ÏßÇÒ½ØÖ¹ÐÐ£¨Ç°Õ°Öµ£©ºÜÐ¡
+ 1441   2                  {ImageFlag.image_element_rings_flag = 9;}
+ 1442   2      
+ 1443   2          }
+ 1444   1          if(ImageFlag.image_element_rings_flag == 9 )
+ 1445   1          {
+ 1446   2               num=0;
+ 1447   2              for (Ysite = 40; Ysite > 10; Ysite--)
+ 1448   2              {
+ 1449   3                  if(ImageDeal[Ysite].IsRightFind == 'W' )
+ 1450   3                  {
+ 1451   4                      num++;
+ 1452   4                  }
+ 1453   3              }
+ 1454   2              if(num < 5)
+ 1455   2              {
+ 1456   3                  ImageStatus.Road_type = 0;   //³ö»·´¦ÀíÍêµÀÂ·ÀàÐÍÇå0
+ 1457   3                  ImageFlag.image_element_rings_flag = 0;
+C251 COMPILER V5.60.0,  camer                                                              16/04/26  14:49:03  PAGE 24  
+
+ 1458   3                  ImageFlag.image_element_rings = 0;
+ 1459   3                  ImageFlag.ring_big_small = 0;
+ 1460   3                  ImageStatus.Road_type = Normol;
+ 1461   3      //            Front_Ring_Continue_Count++;
+ 1462   3      //            gpio_set_level(Beep, 0);
+ 1463   3              }
+ 1464   2          }
+ 1465   1          /***************************************´¦Àí**************************************/
+ 1466   1               //×¼±¸½ø»·  °ë¿í´¦Àí
+ 1467   1          if (   ImageFlag.image_element_rings_flag == 1
+ 1468   1              || ImageFlag.image_element_rings_flag == 2
+ 1469   1              || ImageFlag.image_element_rings_flag == 3
+ 1470   1              || ImageFlag.image_element_rings_flag == 4)
+ 1471   1          {
+ 1472   2              for (Ysite = 59; Ysite > ImageStatus.OFFLine; Ysite--)
+ 1473   2              {
+ 1474   3                  ImageDeal[Ysite].Center = ImageDeal[Ysite].LeftBorder + Half_Road_Wide[Ysite];
+ 1475   3              }
+ 1476   2          }
+ 1477   1      
+ 1478   1              //½ø»·  ²¹Ïß
+ 1479   1          if (   ImageFlag.image_element_rings_flag == 5
+ 1480   1              || ImageFlag.image_element_rings_flag == 6
+ 1481   1             )
+ 1482   1          {
+ 1483   2               flag_Xsite_1=0;
+ 1484   2                flag_Ysite_1=0;
+ 1485   2               Slope_Right_Rings = 0;
+ 1486   2              for(Ysite=55;Ysite>ImageStatus.OFFLine;Ysite--)
+ 1487   2              {
+ 1488   3                  for(Xsite=ImageDeal[Ysite].LeftBorder + 1;Xsite<ImageDeal[Ysite].RightBorder - 1;Xsite++)
+ 1489   3                  {
+ 1490   4                      if(Pixle[Ysite][Xsite]==1 && Pixle[Ysite][Xsite+1]==0)
+ 1491   4                      {
+ 1492   5                          flag_Ysite_1=Ysite;
+ 1493   5                          flag_Xsite_1=Xsite;
+ 1494   5                          Slope_Right_Rings=(float)(0-flag_Xsite_1)/(float)(59-flag_Ysite_1);
+ 1495   5                          break;
+ 1496   5                      }
+ 1497   4                  }
+ 1498   3                  if(flag_Ysite_1!=0)
+ 1499   3                  {
+ 1500   4                    break;
+ 1501   4                  }
+ 1502   3              }
+ 1503   2              if(flag_Ysite_1==0)
+ 1504   2              {
+ 1505   3              for(Ysite=ImageStatus.OFFLine+5;Ysite<30;Ysite++)
+ 1506   3              {
+ 1507   4               if(ImageDeal[Ysite].IsRightFind=='T'&&ImageDeal[Ysite+1].IsRightFind=='T'&&ImageDeal[Ysite+2].Is
+             -RightFind=='W'
+ 1508   4                     &&abs(ImageDeal[Ysite].RightBorder-ImageDeal[Ysite+2].RightBorder)>10
+ 1509   4               )
+ 1510   4               {
+ 1511   5                   flag_Ysite_1=Ysite;
+ 1512   5                   flag_Xsite_1=ImageDeal[flag_Ysite_1].RightBorder;
+ 1513   5                   ImageStatus.OFFLine=Ysite;
+ 1514   5                   Slope_Right_Rings=(float)(0-flag_Xsite_1)/(float)(59-flag_Ysite_1);
+ 1515   5                   break;
+ 1516   5               }
+ 1517   4      
+ 1518   4              }
+ 1519   3              }
+ 1520   2              //²¹Ïß
+ 1521   2              if(flag_Ysite_1!=0)
+ 1522   2              {
+C251 COMPILER V5.60.0,  camer                                                              16/04/26  14:49:03  PAGE 25  
+
+ 1523   3                  for(Ysite=flag_Ysite_1;Ysite<58;Ysite++)
+ 1524   3                  {
+ 1525   4                      ImageDeal[Ysite].LeftBorder=flag_Xsite_1+Slope_Right_Rings*(Ysite-flag_Ysite_1);
+ 1526   4      //                if(ImageFlag.ring_big_small==2)//Ð¡Ô²»·¼Ó°ë¿í
+ 1527   4      //                    ImageDeal[Ysite].Center=ImageDeal[Ysite].LeftBorder+Half_Bend_Wide[Ysite];//°å¿é
+ 1528   4      //                else//´óÔ²»·²»¼Ó°ë¿í
+ 1529   4                          ImageDeal[Ysite].Center=(ImageDeal[Ysite].LeftBorder+ImageDeal[Ysite].RightBorder)/2;
+             -//°å¿é
+ 1530   4                      if(ImageDeal[Ysite].Center>79)
+ 1531   4                          ImageDeal[Ysite].Center=79;
+ 1532   4                  }
+ 1533   3                  ImageDeal[flag_Ysite_1].LeftBorder=flag_Xsite_1;
+ 1534   3                  for(Ysite=flag_Ysite_1-1;Ysite>10;Ysite--) //AµãÉÏ·½½øÐÐÉ¨Ïß
+ 1535   3                  {
+ 1536   4                      for(Xsite=ImageDeal[Ysite+1].LeftBorder+8;Xsite>ImageDeal[Ysite+1].LeftBorder-4;Xsite--)
+ 1537   4                      {
+ 1538   5                          if(Pixle[Ysite][Xsite]==1 && Pixle[Ysite][Xsite-1]==0)
+ 1539   5                          {
+ 1540   6                           ImageDeal[Ysite].LeftBorder=Xsite;
+ 1541   6                           ImageDeal[Ysite].Wide=ImageDeal[Ysite].RightBorder-ImageDeal[Ysite].LeftBorder;
+ 1542   6      //                     if(ImageFlag.ring_big_small==2)//Ð¡Ô²»·¼Ó°ë¿í
+ 1543   6      //                         ImageDeal[Ysite].Center=ImageDeal[Ysite].LeftBorder+Half_Bend_Wide[Ysite];//°å
+             -¿é
+ 1544   6      //                     else//´óÔ²»·²»¼Ó°ë¿í
+ 1545   6                               ImageDeal[Ysite].Center=(ImageDeal[Ysite].LeftBorder+ImageDeal[Ysite].RightBorde
+             -r)/2;//°å¿é
+ 1546   6                           if(ImageDeal[Ysite].Center>79)
+ 1547   6                               ImageDeal[Ysite].Center=79;
+ 1548   6                           if(ImageDeal[Ysite].Center<5)
+ 1549   6                               ImageDeal[Ysite].Center=5;
+ 1550   6                           break;
+ 1551   6                          }
+ 1552   5                      }
+ 1553   4                      if(ImageDeal[Ysite].Wide>8 && ImageDeal[Ysite].LeftBorder>  ImageDeal[Ysite+2].LeftBorder
+             -)
+ 1554   4                      {
+ 1555   5                          continue;
+ 1556   5                      }
+ 1557   4                      else
+ 1558   4                      {
+ 1559   5                          ImageStatus.OFFLine=Ysite+2;
+ 1560   5                          break;
+ 1561   5                      }
+ 1562   4                  }
+ 1563   3              }
+ 1564   2          }
+ 1565   1              //»·ÄÚ²»´¦Àí
+ 1566   1          if (ImageFlag.image_element_rings_flag == 7)
+ 1567   1          {
+ 1568   2          }
+ 1569   1              //´óÔ²»·³ö»· ²¹Ïß
+ 1570   1          if(ImageFlag.image_element_rings_flag == 8)  //´óÔ²»·
+ 1571   1          {
+ 1572   2              Repair_Point_Xsite = 20;
+ 1573   2              Repair_Point_Ysite = 0;
+ 1574   2              for ( Ysite = 40; Ysite > 8; Ysite--)
+ 1575   2              {
+ 1576   3                  if (Pixle[Ysite][28] == 1 && Pixle[Ysite-1][28] == 0)
+ 1577   3                  {
+ 1578   4                      Repair_Point_Xsite = 28;
+ 1579   4                      Repair_Point_Ysite = Ysite-1;
+ 1580   4                      ImageStatus.OFFLine = Ysite + 1;  //½ØÖ¹ÐÐÖØÐÂ¹æ»®
+ 1581   4                      break;
+ 1582   4                  }
+ 1583   3              }
+ 1584   2              for (Ysite = 57; Ysite > Repair_Point_Ysite-3; Ysite--)         //²¹Ïß
+C251 COMPILER V5.60.0,  camer                                                              16/04/26  14:49:03  PAGE 26  
+
+ 1585   2              {
+ 1586   3                  ImageDeal[Ysite].LeftBorder = (ImageDeal[58].LeftBorder - Repair_Point_Xsite) * (Ysite - 58) 
+             -/ (58 - Repair_Point_Ysite)  + ImageDeal[58].LeftBorder;
+ 1587   3                  //if(ImageDeal[Ysite].LeftBorder<3){ImageDeal[Ysite].LeftBorder = 3;}
+ 1588   3                  ImageDeal[Ysite].Center = (ImageDeal[Ysite].RightBorder + ImageDeal[Ysite].LeftBorder) / 2;
+ 1589   3              }
+ 1590   2          }
+ 1591   1              //ÒÑ³ö»· °ë¿í´¦Àí
+ 1592   1          if (ImageFlag.image_element_rings_flag == 9)
+ 1593   1          {
+ 1594   2              for ( Ysite = 59; Ysite > ImageStatus.OFFLine; Ysite--)
+ 1595   2              {
+ 1596   3                  ImageDeal[Ysite].Center = ImageDeal[Ysite].LeftBorder + Half_Road_Wide[Ysite];
+ 1597   3              }
+ 1598   2          }
+ 1599   1      }
+ 1600          //***********ÔªËØ¼ì²â**********************************
+ 1601          void Element_Test(void)
+ 1602          {
+ 1603   1        if (                              //ÈüµÀÀàÐÍÇå0
+ 1604   1            ImageStatus.Road_type != LeftCirque
+ 1605   1            &&ImageStatus.Road_type != RightCirque
+ 1606   1            &&ImageStatus.Road_type != Ramp
+ 1607   1            &&ImageStatus.Road_type != Cross_ture
+ 1608   1            &&ImageStatus.Road_type != Banmaxian
+ 1609   1            )
+ 1610   1        {  ImageStatus.Road_type = 0;
+ 1611   2          ramptestflag=1;//ÆÂµÀÅÐ¶Ï±êÖ¾Î»
+ 1612   2        }
+ 1613   1        //Ö±Ïß¼ì²â¼ÓËÙ
+ 1614   1          Straightacc_Test();
+ 1615   1      //ÆÂµÀ¼ì²â
+ 1616   1        if (ImageStatus.Road_type != Ramp
+ 1617   1           &&ImageStatus.Road_type != LeftCirque
+ 1618   1           &&ImageStatus.Road_type != RightCirque/*&&SystemData.SpeedData.Length >SystemData.ramp_lenth_start*/
+             -)//1800
+ 1619   1           {Ramp_Test();}                     
+ 1620   1      
+ 1621   1        if(ImageStatus.Road_type != LeftCirque
+ 1622   1                &&ImageStatus.Road_type != RightCirque
+ 1623   1      //          &&ImageStatus.Road_type != Ramp
+ 1624   1      //          &&ImageStatus.Road_type != Cross
+ 1625   1                //&&ImageStatus.Barn_Lenth!=0
+ 1626   1      //          &&ImageStatus.Road_type != Straight
+ 1627   1                )  //Ô²»·²»¼Æ½Ç¶ÈÀï³Ì
+ 1628   1          {Cross_Test2();}
+ 1629   1      //Ô²»·¼ì²â
+ 1630   1        if ( ImageStatus.Road_type != Cross_ture
+ 1631   1      //    && ImageStatus.Road_type != Ramp
+ 1632   1            )
+ 1633   1        {
+ 1634   2            Element_Judgment_Left_Rings();           //×óÔ²»·¼ì²â
+ 1635   2            Element_Judgment_Right_Rings();          //ÓÒÔ²»·¼ì²â
+ 1636   2        }
+ 1637   1        if (  ImageStatus.Road_type != LeftCirque
+ 1638   1            &&ImageStatus.Road_type != RightCirque
+ 1639   1            &&ImageStatus.Road_type != Ramp
+ 1640   1            &&ImageStatus.Road_type != Cross_ture
+ 1641   1            )
+ 1642   1            {banmaxian();}
+ 1643   1      }
+ 1644          //*********Ô²»·´¦ÀíµÄµ÷ÓÃº¯Êý*********************************
+ 1645          void Element_Handle()
+ 1646          {
+ 1647   1        if (ImageFlag.image_element_rings == 1)
+ 1648   1            Element_Handle_Left_Rings();
+C251 COMPILER V5.60.0,  camer                                                              16/04/26  14:49:03  PAGE 27  
+
+ 1649   1        else if(ImageFlag.image_element_rings == 2)
+ 1650   1            Element_Handle_Right_Rings();
+ 1651   1      //      Cross_Handle();
+ 1652   1      }
+ 1653          //****************²¹Ïß£¨²»²¹Ô²»·£¬ÒÑ¾­´¦ÀíÁË£©************************************
+ 1654          //**********************************************************************888
+ 1655          static void DrawExtensionLine(void)        //»æÖÆÑÓ³¤Ïß²¢ÖØÐÂÈ·¶¨ÖÐÏß £¬°Ñ²¹Ïß²¹³ÉÐ±Ïß
+ 1656          {
+ 1657   1        if ((
+ 1658   1              ImageStatus.Road_type != Banmaxian
+ 1659   1              &&ImageStatus.Road_type != Ramp)
+ 1660   1      //        &&ImageStatus.pansancha_Lenth* OX==0
+ 1661   1              &&ImageStatus.Road_type !=LeftCirque
+ 1662   1              &&ImageStatus.Road_type !=RightCirque
+ 1663   1              )                                  
+ 1664   1      {
+ 1665   2          if (ImageStatus.WhiteLine >= ImageStatus.TowPoint_True - 15)
+ 1666   2            TFSite = 55;
+ 1667   2      //    if (ImageStatus.CirqueOff == 'T' && ImageStatus.Road_type == LeftCirque)
+ 1668   2      //    TFSite = 55;
+ 1669   2          if (ExtenLFlag != 'F')
+ 1670   2            for (Ysite = 54; Ysite >= (ImageStatus.OFFLine + 4); Ysite--)                       //´ÓµÚÎåÐÐ¿ªÊ¼Í
+             -øÉÏÉ¨É¨µ½¶¥±ßÏÂÃæÁ½ÐÐ   ¶à¶Î²¹Ïß
+ 1671   2                                                //²»½ö½öÖ»ÓÐÒ»¶Î
+ 1672   2            {
+ 1673   3              PicTemp = Pixle[Ysite];           //´æµ±Ç°ÐÐ
+ 1674   3              if(ImageDeal[Ysite].IsLeftFind =='W')                          //Èç¹û±¾ÐÐ×ó±ß½çÃ»É¨µ½µ«É¨µ½µÄÊÇ°×
+             -É«£¬ËµÃ÷±¾ÐÐÃ»ÓÐ×ó±ß½çµã
+ 1675   3              {
+ 1676   4                //**************************************************//*****************************************
+             -*********
+ 1677   4                if(ImageDeal[Ysite + 1].LeftBorder >= 70)                    //Èç¹û×ó±ß½çÊµÔÚÊÇÌ«ÓÒ±ß
+ 1678   4                {
+ 1679   5                  ImageStatus.OFFLine = Ysite + 1;
+ 1680   5                  break;                        //Ö±½ÓÌø³ö£¨¼«¶ËÇé¿ö£©
+ 1681   5                }
+ 1682   4                //************************************************//*******************************************
+             -******
+ 1683   4                while (Ysite >= (ImageStatus.OFFLine + 4))                    //´ËÊ±»¹Ã»É¨µ½¶¥±ß
+ 1684   4                {
+ 1685   5                  Ysite--;                      //¼ÌÐøÍùÉÏÉ¨
+ 1686   5                  if (  ImageDeal[Ysite].IsLeftFind == 'T'
+ 1687   5                      &&ImageDeal[Ysite - 1].IsLeftFind == 'T'
+ 1688   5                      &&ImageDeal[Ysite - 2].IsLeftFind == 'T'
+ 1689   5                      &&ImageDeal[Ysite - 2].LeftBorder > 0
+ 1690   5                      &&ImageDeal[Ysite - 2].LeftBorder <70
+ 1691   5                      )                                                       //Èç¹ûÉ¨µ½±¾ÐÐ³öÏÖÁË²¢ÇÒ±¾ÐÐÒÔÉÏÁ
+             -¬ÐøÈýÐÐ¶¼ÓÐ×ó±ß½çµã£¨×ó±ß½çÔÚ¿Õ°×ÉÏ·½£©
+ 1692   5                  {
+ 1693   6                    FTSite = Ysite - 2;          //°Ñ±¾ÐÐÉÏÃæµÄµÚ¶þÐÐ´æÈëFTsite
+ 1694   6                    break;
+ 1695   6                  }
+ 1696   5                }
+ 1697   4                DetL =
+ 1698   4                    ((float)(ImageDeal[FTSite].LeftBorder -
+ 1699   4                             ImageDeal[TFSite].LeftBorder)) /
+ 1700   4                    ((float)(FTSite - TFSite));  //×ó±ß½çµÄÐ±ÂÊ£ºÁÐµÄ×ø±ê²î/ÐÐµÄ×ø±ê²î
+ 1701   4                if (FTSite > ImageStatus.OFFLine)
+ 1702   4                  for (ytemp = TFSite; ytemp >= FTSite; ytemp--)               //´ÓµÚÒ»´ÎÉ¨µ½µÄ×ó±ß½çµÄÏÂÃæµÚ¶þ
+             -ÐÐµÄ×ø±ê¿ªÊ¼ÍùÉÏÉ¨Ö±µ½¿Õ°×ÉÏ·½µÄ×ó±ß½çµÄÐÐ×ø±êÖµ
+ 1703   4                  {
+ 1704   5                    ImageDeal[ytemp].LeftBorder =
+ 1705   5                        (int)(DetL * ((float)(ytemp - TFSite))) +
+ 1706   5                        ImageDeal[TFSite].LeftBorder;                                      //½«ÕâÆÚ¼äµÄ¿Õ°×´¦²¹
+             -Ïß£¨²¹Ð±Ïß£©£¬Ä¿µÄÊÇ·½±ãÍ¼Ïñ´¦Àí
+ 1707   5                  }
+C251 COMPILER V5.60.0,  camer                                                              16/04/26  14:49:03  PAGE 28  
+
+ 1708   4              } else
+ 1709   3                TFSite = Ysite + 2;                                           //Èç¹ûÉ¨µ½ÁË±¾ÐÐµÄ×ó±ß½ç£¬¸ÃÐÐ´æÔ
+             -ÚÕâÀïÃæ£¬£¨ËãÐ±ÂÊ£©
+ 1710   3            }
+ 1711   2          if (ImageStatus.WhiteLine >= ImageStatus.TowPoint_True - 15)
+ 1712   2            TFSite = 55;
+ 1713   2          if (ImageStatus.CirqueOff == 'T' && ImageStatus.Road_type == RightCirque)
+ 1714   2            TFSite = 55;
+ 1715   2          if (ExtenRFlag != 'F')
+ 1716   2            for (Ysite = 54; Ysite >= (ImageStatus.OFFLine + 4);
+ 1717   2                 Ysite--)               //´ÓµÚÎåÐÐ¿ªÊ¼ÍøÉÏÉ¨É¨µ½¶¥±ßÏÂÃæÁ½ÐÐ
+ 1718   2            {
+ 1719   3              PicTemp = Pixle[Ysite];  //´æµ±Ç°ÐÐ
+ 1720   3      
+ 1721   3              if (ImageDeal[Ysite].IsRightFind =='W')                       //Èç¹û±¾ÐÐÓÒ±ß½çÃ»É¨µ½µ«É¨µ½µÄÊÇ°×É
+             -«£¬ËµÃ÷±¾ÐÐÃ»ÓÐÓÒ±ß½çµã£¬µ«ÊÇ´¦ÓÚÈüµÀÄÚµÄ
+ 1722   3              {
+ 1723   4                if (ImageDeal[Ysite + 1].RightBorder <= 10)                 //Èç¹ûÓÒ±ß½çÊµÔÚÊÇÌ«×ó±ß
+ 1724   4                {
+ 1725   5                  ImageStatus.OFFLine =Ysite + 1;                           //Ö±½ÓÌø³ö£¬ËµÃ÷ÕâÖÖÇé¿öÈüµÀ¾ÍÄáÂêÀ
+             -ëÆ×
+ 1726   5                  break;
+ 1727   5                }
+ 1728   4                while (Ysite >= (ImageStatus.OFFLine + 4))                  //´ËÊ±»¹Ã»É¨µ½¶¥±ßÏÂÃæÁ½ÐÐ
+ 1729   4                {
+ 1730   5                  Ysite--;
+ 1731   5                  if (  ImageDeal[Ysite].IsRightFind == 'T'
+ 1732   5                      &&ImageDeal[Ysite - 1].IsRightFind == 'T'
+ 1733   5                      &&ImageDeal[Ysite - 2].IsRightFind == 'T'
+ 1734   5                      &&ImageDeal[Ysite - 2].RightBorder < 70
+ 1735   5                      &&ImageDeal[Ysite - 2].RightBorder > 10
+ 1736   5                      )                                                      //Èç¹ûÉ¨µ½±¾ÐÐ³öÏÖÁË²¢ÇÒ±¾ÐÐÒÔÉÏÁ¬
+             -ÐøÈýÐÐ¶¼ÓÐ×ó±ß½çµã£¨×ó±ß½çÔÚ¿Õ°×ÉÏ·½£©
+ 1737   5                  {
+ 1738   6                    FTSite = Ysite - 2;                                      // °Ñ±¾ÐÐÉÏÃæµÄµÚ¶þÐÐ´æÈëFTsite
+ 1739   6                    break;
+ 1740   6                  }
+ 1741   5                }
+ 1742   4                DetR =((float)(ImageDeal[FTSite].RightBorder -ImageDeal[TFSite].RightBorder)) /((float)(FTSite 
+             -- TFSite));         //ÓÒ±ß½çµÄÐ±ÂÊ£ºÁÐµÄ×ø±ê²î/ÐÐµÄ×ø±ê²î
+ 1743   4                if (FTSite > ImageStatus.OFFLine)
+ 1744   4                  for (ytemp = TFSite; ytemp >= FTSite;ytemp--)              //´ÓµÚÒ»´ÎÉ¨µ½µÄÓÒ±ß½çµÄÏÂÃæµÚ¶þÐÐ
+             -µÄ×ø±ê¿ªÊ¼ÍùÉÏÉ¨Ö±µ½¿Õ°×ÉÏ·½µÄÓÒ±ß½çµÄÐÐ×ø±êÖµ
+ 1745   4                  {
+ 1746   5                    ImageDeal[ytemp].RightBorder =(int)(DetR * ((float)(ytemp - TFSite))) +ImageDeal[TFSite].Ri
+             -ghtBorder;          //½«ÕâÆÚ¼äµÄ¿Õ°×´¦²¹Ïß£¨²¹Ð±Ïß£©£¬Ä¿µÄÊÇ·½±ãÍ¼Ïñ´¦Àí
+ 1747   5                  }
+ 1748   4              } else
+ 1749   3                TFSite =Ysite +2;                                           //Èç¹û±¾ÐÐµÄÓÒ±ß½çÕÒµ½ÁË£¬Ôò°Ñ¸ÃÐÐÏ
+             -ÂÃæµÚ¶þÐÐ×ø±êËÍ¸öTFsite
+ 1750   3            }
+ 1751   2        }
+ 1752   1        for (Ysite = 59; Ysite >= ImageStatus.OFFLine; Ysite--) 
+ 1753   1              {
+ 1754   2          ImageDeal[Ysite].Center =(ImageDeal[Ysite].LeftBorder + ImageDeal[Ysite].RightBorder) /2;            
+             -                    //É¨Ãè½áÊø£¬°ÑÕâÒ»¿é¾­ÓÅ»¯Ö®ºóµÄÖÐ¼äÖµ´æÈë
+ 1755   2          ImageDeal[Ysite].Wide =-ImageDeal[Ysite].LeftBorder +ImageDeal[Ysite].RightBorder;                   
+             -                    //°ÑÓÅ»¯Ö®ºóµÄ¿í¶È´æÈë
+ 1756   2        }
+ 1757   1      }
+ 1758          //*****************Í£³µ¼ì²â**********************888
+ 1759          //void Stop_Test3()
+ 1760          //{
+ 1761          //    uint8  i,whitepoint = 0 ;
+ 1762          //    for( i = 0; i < 80 ; i++)
+ 1763          //    {
+C251 COMPILER V5.60.0,  camer                                                              16/04/26  14:49:03  PAGE 29  
+
+ 1764          //        if( Pixle[59][i] )
+ 1765          //        {
+ 1766          //            whitepoint ++;
+ 1767          //            if(whitepoint  < whilepoint_protect&&ImageStatus.OFFLine >= 55)
+ 1768          //            {
+ 1769          //                Stop_car_Flag = 1;
+ 1770          //            }
+ 1771          //        }
+ 1772          //    }
+ 1773          //}
+ 1774          //*****************Îó²î°´È¨ÖØÖØÐÂÕû¶¨*******************************************
+ 1775          //******************************************************************************
+ 1776          //*****************************************************************************
+ 1777          void GetDet()
+ 1778          {
+ 1779   1        float DetTemp = 0;
+ 1780   1        int TowPoint = 0;
+ 1781   1        float SpeedGain = 0;
+ 1782   1        float UnitAll = 0;
+ 1783   1        SpeedGain=(SystemData.SpeedData.nowspeed - SystemData.SpeedData.MinSpeed) * 0.2 +0.5 ;//¸ù¾ÝËÙ¶Èµ÷ÕûÇ°Õ
+             -°µÄÒò×Ó   ËÙ¶È¸ßÓÚ80  ÔöÒæÎª¸ºÊý  Ç°Õ°¼Ó³¤
+ 1784   1          if (SpeedGain >= 3)
+ 1785   1            SpeedGain = 3;
+ 1786   1          else if (SpeedGain <= -1)
+ 1787   1            SpeedGain = -1;
+ 1788   1          if ((ImageStatus.Road_type == RightCirque ||ImageStatus.Road_type == LeftCirque)&&ImageStatus.CirqueO
+             -ff == 'F')
+ 1789   1          TowPoint = 30;                                                                      //Ô²»·Ç°Õ°
+ 1790   1          else if (ImageStatus.Road_type == Straight)
+ 1791   1          TowPoint = SystemData.straighet_towpoint;
+ 1792   1        else if(ImageStatus.Road_type ==Cross_ture)
+ 1793   1        {
+ 1794   2            TowPoint=22;
+ 1795   2        }
+ 1796   1        else if(ImageStatus.Road_type ==Ramp)
+ 1797   1        {
+ 1798   2            TowPoint=32;
+ 1799   2        }
+ 1800   1        else if(ImageFlag.image_element_rings_flag == 1 || ImageFlag.image_element_rings_flag == 2)
+ 1801   1        {
+ 1802   2            TowPoint=30;
+ 1803   2        }
+ 1804   1        else
+ 1805   1          TowPoint = ImageStatus.TowPoint-SpeedGain;                                          //ËÙ¶ÈÔ½¿ìÇ°Õ°Ô½³
+             -¤
+ 1806   1      
+ 1807   1        if (TowPoint < ImageStatus.OFFLine)
+ 1808   1          TowPoint = ImageStatus.OFFLine + 1;
+ 1809   1      
+ 1810   1        if (TowPoint >= 49)
+ 1811   1          TowPoint = 49;
+ 1812   1      
+ 1813   1        if ((TowPoint - 5) >= ImageStatus.OFFLine) {                                          //Ç°Õ°È¡Éè¶¨Ç°Õ°»
+             -¹ÊÇ¿ÉÊÓ¾àÀë  ÐèÒª·ÖÇé¿öÌÖÂÛ
+ 1814   2          for (Ysite = (TowPoint - 5); Ysite < TowPoint; Ysite++) {
+ 1815   3            DetTemp = DetTemp + Weighting[TowPoint - Ysite - 1] * (ImageDeal[Ysite].Center);
+ 1816   3            UnitAll = UnitAll + Weighting[TowPoint - Ysite - 1];
+ 1817   3          }
+ 1818   2          for (Ysite = (TowPoint + 5); Ysite > TowPoint; Ysite--) {
+ 1819   3            DetTemp += Weighting[-TowPoint + Ysite - 1] * (ImageDeal[Ysite].Center);
+ 1820   3            UnitAll += Weighting[-TowPoint + Ysite - 1];
+ 1821   3          }
+ 1822   2          DetTemp = (ImageDeal[TowPoint].Center + DetTemp) / (UnitAll + 1);
+ 1823   2      
+ 1824   2        } else if (TowPoint > ImageStatus.OFFLine) {
+ 1825   2          for (Ysite = ImageStatus.OFFLine; Ysite < TowPoint; Ysite++) {
+C251 COMPILER V5.60.0,  camer                                                              16/04/26  14:49:03  PAGE 30  
+
+ 1826   3            DetTemp += Weighting[TowPoint - Ysite - 1] * (ImageDeal[Ysite].Center);
+ 1827   3            UnitAll += Weighting[TowPoint - Ysite - 1];
+ 1828   3          }
+ 1829   2          for (Ysite = (TowPoint + TowPoint - ImageStatus.OFFLine); Ysite > TowPoint;
+ 1830   2               Ysite--) {
+ 1831   3            DetTemp += Weighting[-TowPoint + Ysite - 1] * (ImageDeal[Ysite].Center);
+ 1832   3            UnitAll += Weighting[-TowPoint + Ysite - 1];
+ 1833   3          }
+ 1834   2          DetTemp = (ImageDeal[Ysite].Center + DetTemp) / (UnitAll + 1);
+ 1835   2        } else if (ImageStatus.OFFLine < 49) {
+ 1836   2          for (Ysite = (ImageStatus.OFFLine + 3); Ysite > ImageStatus.OFFLine;
+ 1837   2               Ysite--) {
+ 1838   3            DetTemp += Weighting[-TowPoint + Ysite - 1] * (ImageDeal[Ysite].Center);
+ 1839   3            UnitAll += Weighting[-TowPoint + Ysite - 1];
+ 1840   3          }
+ 1841   2          DetTemp = (ImageDeal[ImageStatus.OFFLine].Center + DetTemp) / (UnitAll + 1);
+ 1842   2      
+ 1843   2        } else
+ 1844   1          DetTemp =ImageStatus.Det_True;                                                     //Èç¹ûÊÇ³öÏÖOFFLin
+             -e>50Çé¿ö£¬±£³ÖÉÏÒ»´ÎµÄÆ«²îÖµ
+ 1845   1      
+ 1846   1        ImageStatus.Det_True = DetTemp;                                                      //´ËÊ±µÄ½âËã³öÀ´µÄ
+             -Æ½¾ùÍ¼ÏñÆ«²î
+ 1847   1      
+ 1848   1        ImageStatus.TowPoint_True = TowPoint;                                                //´ËÊ±µÄÇ°Õ°
+ 1849   1      }
+ 1850          static void RouteFilter(void) {
+ 1851   1               int CenterTemp;
+ 1852   1              int LineTemp;
+ 1853   1        for (Ysite = 58; Ysite >= (ImageStatus.OFFLine + 5);Ysite--)                                     //´Ó¿ª
+             -Ê¼Î»µ½Í£Ö¹Î»
+ 1854   1        {
+ 1855   2          if (   ImageDeal[Ysite].IsLeftFind == 'W'
+ 1856   2               &&ImageDeal[Ysite].IsRightFind == 'W'
+ 1857   2               &&Ysite <= 45
+ 1858   2               &&ImageDeal[Ysite - 1].IsLeftFind == 'W'
+ 1859   2               &&ImageDeal[Ysite - 1].IsRightFind =='W')  //µ±Ç°ÐÐ×óÓÒ¶¼ÎÞ±ß£¬¶øÇÒÔÚÇ°45ÐÐ   ÂË²¨
+ 1860   2          {
+ 1861   3            ytemp = Ysite;
+ 1862   3            while (ytemp >= (ImageStatus.OFFLine +5))     // ¸Ä¸ÄÊÔÊÔ£¬-6Ð§¹ûºÃÒ»Ð©
+ 1863   3            {
+ 1864   4              ytemp--;
+ 1865   4              if (  ImageDeal[ytemp].IsLeftFind == 'T'
+ 1866   4                  &&ImageDeal[ytemp].IsRightFind == 'T')  //Ñ°ÕÒÁ½±ß¶¼Õý³£µÄ£¬ÕÒµ½Àë±¾ÐÐ×î½üµÄ¾Í²»ÕÒÁË
+ 1867   4              {
+ 1868   5                DetR = (float)(ImageDeal[ytemp - 1].Center - ImageDeal[Ysite + 2].Center) /(float)(ytemp - 1 - 
+             -Ysite - 2);          //ËãÐ±ÂÊ
+ 1869   5                 CenterTemp = ImageDeal[Ysite + 2].Center;
+ 1870   5                LineTemp = Ysite + 2;
+ 1871   5                while (Ysite >= ytemp) {
+ 1872   6                  ImageDeal[Ysite].Center =(int)(CenterTemp +DetR * (float)(Ysite - LineTemp));                
+             -                     //ÓÃÐ±ÂÊ²¹
+ 1873   6                  Ysite--;
+ 1874   6                }
+ 1875   5                break;
+ 1876   5              }
+ 1877   4            }
+ 1878   3          }
+ 1879   2          ImageDeal[Ysite].Center =(ImageDeal[Ysite - 1].Center + 2 * ImageDeal[Ysite].Center) /3;             
+             -                     //ÇóÆ½¾ù£¬Ó¦¸Ã»á±È½Ï»¬  ±¾À´ÊÇÉÏÏÂÁ½µãÆ½¾ù
+ 1880   2        }
+ 1881   1      }
+ 1882          
+ 1883          void ImageProcess(void) {
+ 1884   1          compressimage();          //Í¼ÏñÑ¹Ëõ 0.6ms
+ 1885   1          ImageStatus.OFFLine = 2;  //Õâ¸öÖµ¸ù¾ÝÕæÊµ¾àÀëµÃµ½£¬±ØÐë½øÐÐÏÞÖÆ
+C251 COMPILER V5.60.0,  camer                                                              16/04/26  14:49:03  PAGE 31  
+
+ 1886   1          ImageStatus.WhiteLine = 0;
+ 1887   1        for (Ysite = 59; Ysite >= ImageStatus.OFFLine; Ysite--)
+ 1888   1        {
+ 1889   2          ImageDeal[Ysite].IsLeftFind = 'F';
+ 1890   2          ImageDeal[Ysite].IsRightFind = 'F';
+ 1891   2          ImageDeal[Ysite].LeftBorder = 0;
+ 1892   2          ImageDeal[Ysite].RightBorder = 79;
+ 1893   2          ImageDeal[Ysite].LeftTemp = 0;
+ 1894   2          ImageDeal[Ysite].RightTemp = 79;
+ 1895   2           //½ü¾°±ß½ç£¨Ã»ÓÃ£©
+ 1896   2          ImageDeal[Ysite].close_LeftBorder = 0;
+ 1897   2          ImageDeal[Ysite].close_RightBorder = 79;
+ 1898   2        }
+ 1899   1        Get01change_dajin();  //Í¼Ïñ¶þÖµ»¯    2.7ms
+ 1900   1        Pixle_Filter();
+ 1901   1        DrawLinesFirst();     //»æÖÆµ×±ß      30us
+ 1902   1        DrawLinesProcess();   //µÃµ½»ù±¾±ßÏß  8us
+ 1903   1        Search_Border_OTSU(Pixle, LCDH, LCDW, LCDH - 2);//58ÐÐÎ»µ×ÐÐ
+ 1904   1      
+ 1905   1        Element_Test();                   //5us
+ 1906   1        DrawExtensionLine();
+ 1907   1        RouteFilter();        //ÖÐÏßÂË²¨Æ½»¬ 2us
+ 1908   1        Element_Handle();  // 3us
+ 1909   1      //  Stop_Test3();           //
+ 1910   1        banmaxian();
+ 1911   1        GetDet();               //
+ 1912   1      }
+
+
+Module Information          Static   Overlayable
+------------------------------------------------
+  code size            =    ------     ------
+  ecode size           =     26288     ------
+  data size            =    ------     ------
+  idata size           =    ------     ------
+  pdata size           =    ------     ------
+  xdata size           =     13526     ------
+  xdata-const size     =    ------     ------
+  edata size           =    ------     ------
+  bit size             =    ------     ------
+  ebit size            =    ------     ------
+  bitaddressable size  =    ------     ------
+  ebitaddressable size =    ------     ------
+  far data size        =    ------     ------
+  huge data size       =    ------     ------
+  const size           =    ------     ------
+  hconst size          =       375     ------
+End of Module Information.
+
+
+C251 COMPILATION COMPLETE.  3 WARNING(S),  0 ERROR(S)

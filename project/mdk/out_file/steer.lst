@@ -1,0 +1,135 @@
+C251 COMPILER V5.60.0,  steer                                                              16/04/26  14:49:04  PAGE 1   
+
+
+C251 COMPILER V5.60.0, COMPILATION OF MODULE steer
+OBJECT MODULE PLACED IN .\out_file\steer.obj
+COMPILER INVOKED BY: D:\keil\C251\BIN\C251.EXE steer.c LARGE FLOAT64 ROM(HUGE) WARNINGLEVEL(3) OPTIMIZE(2,SIZE) BROWSE I
+                    -NCDIR(..\..\libraries\zf_common;..\..\libraries\zf_components;..\..\libraries\zf_device;..\..\libraries\zf_driver;..\use
+                    -r;..\code;..\..\libraries\zf_components\stc32g_usb_lib;..\..\libraries\zf_components\seekfree_assistant) DEBUG PRINT(.\o
+                    -ut_file\steer.lst) OBJECT(.\out_file\steer.obj) 
+
+stmt  level    source
+
+    1          #include "camer.h"
+    2          #include "INIT.h"
+    3          #include "motor.h"
+    4          #include "Fuzzy.h"
+    5          #include "steer.h"
+    6          PID_Datatypedef SteerPIDdata;   //舵机的PID参数
+    7          extern int16 Speed_Goal_l;//目标速度
+    8          extern int16 Speed_Goal_r;//目标速度
+    9          float SteerErr;
+   10          int16 servo_angle=0;
+   11          //动态PID调参
+   12          //float Kp_base = 10.0;   
+   13          //float Kp_factor = 0.008; 
+   14          
+   15          //void SteerPID_Realize(float offset) {
+   16          //  float iError, SteerErr;
+   17          //  int PWM;
+   18          //  float kp_two = 0.3;
+   19          
+   20          //  iError = offset;
+   21          // 
+   22          //  SteerPIDdata.P = Kp_base + (iError * iError) * Kp_factor; 
+   23          //  
+   24          //  SteerPIDdata.D = 30.0; 
+   25          
+   26          //  SteerErr = SteerPIDdata.P * iError +
+   27          //             iError * abs(iError) * kp_two +
+   28          //             (iError - SteerPIDdata.LastError) * SteerPIDdata.D;
+   29          
+   30          //  SteerPIDdata.LastError = iError;
+   31          
+   32          //  PWM = steer_middle - SteerErr;
+   33          //  SteerControl(PWM);
+   34          //}
+   35          //*************下面是舵机的*****************
+   36          //void SteerControl(uint32 duty) 
+   37          //{
+   38          //  LimitLeft(duty);
+   39          //  LimitRight(duty);  //限幅
+   40          //  pwm_set_duty(SERVO_PWM1, duty);
+   41          //}
+   42          //void SteerPID_Realize(float offset) {
+   43          
+   44          //  float iError,  //当前误差
+   45          //   SteerErr;  //偏差
+   46          //  int PWM;
+   47          //  float kp_two = 0.1;
+   48          //  iError = offset;  //计算当前误差
+   49          //  SteerErr =
+   50          //     SteerPIDdata.P * iError 
+   51          //      +iError*kp_two
+   52          //      +(iError - SteerPIDdata.LastError)*SteerPIDdata.D;  //位置式PID算式
+   53          //  SteerPIDdata.LastError = iError;                       //更新上次误差
+   54          //  PWM = steer_middle - SteerErr;
+   55          //  SteerControl(PWM);
+   56          //  
+C251 COMPILER V5.60.0,  steer                                                              16/04/26  14:49:04  PAGE 2   
+
+   57          //}
+   58          float kp_two = 0.0015;     // 二次项shu
+   59          void SteerControl(uint32 duty) 
+   60          {
+   61   1        LimitLeft(duty);
+   62   1        LimitRight(duty);  //限幅
+   63   1        pwm_set_duty(SERVO_PWM1, duty);
+   64   1      }
+   65          void dynamic_pid_value_set(void)
+   66          {
+   67   1          // 原二次项Kp逻辑：Kp_base + (MID_W-final_mid_line)2 * 0.0015
+   68   1          SteerPIDdata.P = 1.5+ (ImageStatus.Det_True - ImageStatus.MiddleLine) * (ImageStatus.Det_True - Image
+             -Status.MiddleLine) * kp_two;
+   69   1          SteerPIDdata.D = 5;  // 固定Kd_base=5
+   70   1          SteerPIDdata.I = 0;  // 积分项禁用（原逻辑）
+   71   1      }
+   72          void SteerPID_Realize(float offset) {
+   73   1        float iError;   // 当前误差（严格按你的变量名）
+   74   1      //  float SteerErr; // 偏差（严格按你的变量名）
+   75   1        int PWM;        // PWM输出值（严格按你的变量名）
+   76   1      
+   77   1        // 步骤1：更新动态PID参数（每次计算前刷新）
+   78   1        dynamic_pid_value_set();
+   79   1      
+   80   1        // 步骤2：计算当前误差（offset为图像偏差，对应原PID->Error）
+   81   1        iError = offset;  
+   82   1      
+   83   1        // 步骤3：位置式PID算式（完全按你的公式格式）
+   84   1        SteerErr = SteerPIDdata.P * iError          // P项（含动态更新的Kp）
+   85   1                 + iError * kp_two                  // 二次项（原动态PID逻辑）
+   86   1                 + (iError - SteerPIDdata.LastError) * SteerPIDdata.D;  // D项
+   87   1      
+   88   1        // 步骤4：更新上次误差（核心，对应原PID->Out_P更新）
+   89   1        SteerPIDdata.LastError = iError;                      
+   90   1      
+   91   1        // 步骤5：计算最终PWM值（舵机中位 - 偏差，严格按你的逻辑）
+   92   1        PWM = steer_middle - SteerErr;
+   93   1      
+   94   1        // 步骤6：输出到舵机（调用你的控制函数）
+   95   1        SteerControl(PWM);
+   96   1      }
+
+
+Module Information          Static   Overlayable
+------------------------------------------------
+  code size            =    ------     ------
+  ecode size           =       441     ------
+  data size            =    ------     ------
+  idata size           =    ------     ------
+  pdata size           =    ------     ------
+  xdata size           =        40     ------
+  xdata-const size     =    ------     ------
+  edata size           =    ------     ------
+  bit size             =    ------     ------
+  ebit size            =    ------     ------
+  bitaddressable size  =    ------     ------
+  ebitaddressable size =    ------     ------
+  far data size        =    ------     ------
+  huge data size       =    ------     ------
+  const size           =    ------     ------
+  hconst size          =        16     ------
+End of Module Information.
+
+
+C251 COMPILATION COMPLETE.  0 WARNING(S),  0 ERROR(S)

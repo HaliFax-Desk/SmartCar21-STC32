@@ -1,0 +1,189 @@
+C251 COMPILER V5.60.0,  tft180                                                             16/04/26  14:49:04  PAGE 1   
+
+
+C251 COMPILER V5.60.0, COMPILATION OF MODULE tft180
+OBJECT MODULE PLACED IN .\out_file\tft180.obj
+COMPILER INVOKED BY: D:\keil\C251\BIN\C251.EXE tft180.c LARGE FLOAT64 ROM(HUGE) WARNINGLEVEL(3) OPTIMIZE(2,SIZE) BROWSE 
+                    -INCDIR(..\..\libraries\zf_common;..\..\libraries\zf_components;..\..\libraries\zf_device;..\..\libraries\zf_driver;..\us
+                    -er;..\code;..\..\libraries\zf_components\stc32g_usb_lib;..\..\libraries\zf_components\seekfree_assistant) DEBUG PRINT(.\
+                    -out_file\tft180.lst) OBJECT(.\out_file\tft180.obj) 
+
+stmt  level    source
+
+    1          /*
+    2           * tft180.c
+    3           *
+    4           *  Created on: 2024年3月4日
+    5           *      Author: xiaoming
+    6           */
+    7          
+    8          #include "camer.h"
+    9          #include "INIT.h"
+   10          #include "fuzzy.h"
+   11          #include "motor.h"
+   12          #include "steer.h"
+   13          #include "zf_device_ips200.h"
+   14          
+   15          
+   16          extern int16 speed1;
+   17          extern int16 speed2;
+   18          extern int16 Speed_Goal_l;
+   19          extern int16 Speed_Goal_r;
+   20          extern int Speed_Goal;
+   21          int jishu=0;
+   22          extern int run_flag;
+   23          extern float variance_acc;
+   24          
+   25          
+   26          void drawleftline()
+   27          {
+   28   1          int x;
+   29   1              int i;
+   30   1           for(i=0;i<=59;i+=1)
+   31   1           {
+   32   2              x=ImageDeal[i].LeftBorder;
+   33   2              ips200_draw_point(x,i,RGB565_RED);
+   34   2           }
+   35   1      }
+   36          
+   37          void drawrightline()
+   38          {
+   39   1          int x;
+   40   1              int i;
+   41   1            for( i=0;i<=59;i+=1)
+   42   1            {
+   43   2                x=ImageDeal[i].RightBorder;
+   44   2                ips200_draw_point(x,i,RGB565_RED);
+   45   2            }
+   46   1      }
+   47          
+   48          void drawcenterline()
+   49          {
+   50   1          int x;
+   51   1              int i;
+   52   1           for( i=0;i<=58;i+=1)
+   53   1           {
+   54   2      //        x=ImageDeal[i].Center;
+   55   2             // x = (ImageDeal[i].RightBorder + ImageDeal[i].LeftBorder)/2;
+   56   2               x = (ImageDeal[i].RightBorder - ImageDeal[i].LeftBorder)/2;
+C251 COMPILER V5.60.0,  tft180                                                             16/04/26  14:49:04  PAGE 2   
+
+   57   2              ips200_draw_point(x,i,RGB565_BLUE);
+   58   2               
+   59   2               if(jishu<=58)
+   60   2               {
+   61   3                wireless_uart_send_byte(x);
+   62   3                jishu++;
+   63   3               }
+   64   2      
+   65   2           }
+   66   1      }
+   67          
+   68          //void draw_math()
+   69          //{
+   70          //    int x;
+   71          //    int j=0;
+   72          //    int y =0;
+   73          //      int i;
+   74          //    for( i =4;i<=58;i++)
+   75          //    {
+   76          //            x = (ImageDeal[i].RightBorder - ImageDeal[i].LeftBorder)/2;
+   77          //            tft180_show_int(j,y,x,2);
+   78          //            j+=15;
+   79          //            if(j>100){j = 0;y+=15;}
+   80          //    }
+   81          //}
+   82          void drawoffline()
+   83          {
+   84   1          int x;
+   85   1              int i;
+   86   1           for(i=0;i<=79;i+=1)
+   87   1           {
+   88   2               x=ImageStatus.OFFLine;
+   89   2               ips200_draw_point(i,x,RGB565_RED);
+   90   2           }
+   91   1      }
+   92          
+   93          void drawtowpointUP()
+   94          {
+   95   1          int x;
+   96   1              int i;
+   97   1            for( i=0;i<=79;i+=1)
+   98   1            {
+   99   2                x=ImageStatus.TowPoint-5;
+  100   2                ips200_draw_point(i,x,RGB565_CYAN);
+  101   2            }
+  102   1      }
+  103          
+  104          void drawtowpointDOWN()
+  105          {
+  106   1            int x;
+  107   1              int i;
+  108   1            for(i=0;i<=79;i+=1)
+  109   1            {
+  110   2                x=ImageStatus.TowPoint+5;
+  111   2                ips200_draw_point(i,x,RGB565_CYAN);
+  112   2            }
+  113   1      }
+  114          void tft180()
+  115          {  //  tft180_displayimage032_zoom(Image_Use[0], LCDW, LCDH, LCDW, LCDH);    //灰度图像
+  116   1         // tft180_displayimage03x(mt9v03x_image[0], 94, 60);
+  117   1      //    if(run_flag == 0)
+  118   1      //              {
+  119   1          ips200_show_gray_image(0,0,Pixle[0],LCDW,LCDH,LCDW,LCDH,1);             //二值化图像
+  120   1      
+  121   1         //  tft180_displayimage032_zoom(mt9v03x_image_dvp[0], 188, 120, 160, 120);    //灰度图像
+  122   1          drawleftline();     //画左边线
+C251 COMPILER V5.60.0,  tft180                                                             16/04/26  14:49:04  PAGE 3   
+
+  123   1          drawrightline();    //画右边线
+  124   1          drawcenterline();   //画中线
+  125   1      //    //draw_math();
+  126   1          drawoffline();      //画图像顶边
+  127   1          drawtowpointUP();   //画前瞻范围上线
+  128   1          drawtowpointDOWN(); //画前瞻范围下线
+  129   1      //              }
+  130   1      //    tft180_show_string(0,63,"chazhi");
+  131   1      //    tft180_show_int8(30,63,ImageStatus.Det_True-39);
+  132   1      //    tft180_show_string(0,75,"motor1");
+  133   1      //    tft180_show_int8(30,75,speed1);
+  134   1      //              tft180_show_string(30,80,"motor2");     
+  135   1      //              tft180_show_int8(30,80,speed2); 
+  136   1      //                      tft180_show_string(40,80,"motor1mb");   
+  137   1      //                      tft180_show_int8(40,80,Speed_Goal_l);
+  138   1      //                                      tft180_show_string(50,80,"motor2mb");   
+  139   1      //                      tft180_show_int8(50,80,Speed_Goal_r);                   
+  140   1      //    tft180_show_string(0,105,"ptl");
+  141   1      //    tft180_show_int8(30,105,ImageStatus.Left_Line);         
+  142   1      //    tft180_show_string(0,120,"ptr");
+  143   1      //    tft180_show_int8(30,120,ImageStatus.Right_Line);       
+  144   1      //    tft180_show_string(0,135,"cir");
+  145   1      //    tft180_show_int8(30,135,ImageFlag.image_element_rings_flag);
+  146   1      //    tft180_show_string(90,75,"type");
+  147   1      //    tft180_show_int8(80,75, ImageStatus.Road_type);        
+  148   1      
+  149   1      }
+
+
+Module Information          Static   Overlayable
+------------------------------------------------
+  code size            =    ------     ------
+  ecode size           =       618     ------
+  data size            =    ------     ------
+  idata size           =    ------     ------
+  pdata size           =    ------     ------
+  xdata size           =        26     ------
+  xdata-const size     =    ------     ------
+  edata size           =    ------     ------
+  bit size             =    ------     ------
+  ebit size            =    ------     ------
+  bitaddressable size  =    ------     ------
+  ebitaddressable size =    ------     ------
+  far data size        =    ------     ------
+  huge data size       =    ------     ------
+  const size           =    ------     ------
+  hconst size          =         7     ------
+End of Module Information.
+
+
+C251 COMPILATION COMPLETE.  0 WARNING(S),  0 ERROR(S)
